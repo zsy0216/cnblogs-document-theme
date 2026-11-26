@@ -10,7 +10,7 @@
 
 | 版本 | 日期 | 改动 | 提交 |
 |:---|:---|:---|:---|
-| **v7.47** | 2026-11-26 | favicon 的常驻开销收干净：`bodyDirty` 让 `body link[rel=…]` 全文档查询从「每秒一次 × 十次」降到整页 1 次；`setInterval` 删除，改成 `load` 之后核对三次（0 / 1s / 3s）；`MutationObserver` 只收 `head` 的 `childList`（不再收 `attributes`），回调先判 `nodeName` / `rel` 再碰 DOM，顺手补上「我们的图标被摘掉也补回」 | 待提交 |
+| **v7.47** | 2026-11-26 | favicon 的常驻开销收干净：`bodyDirty` 让 `body link[rel=…]` 全文档查询从「每秒一次 × 十次」降到整页 1 次；`setInterval` 删除，改成 `load` 之后核对三次（0 / 1s / 3s）；`MutationObserver` 只收 `head` 的 `childList`（不再收 `attributes`），回调先判 `nodeName` / `rel` 再碰 DOM，顺手补上「我们的图标被摘掉也补回」 | `47ef9f7` |
 | v7.46 | 2026-11-26 | 分类名单抓取失败后写 1 小时负缓存，期间不再重复请求必挂的 /categories；一页只发一次请求（v7.46） | `916e105` |
 | v7.45 | 2026-11-26 | 归档按月抓取加三道闸门，不再「有多少月抓多少月」：`archiveMode`（`lazy` 默认只抓视口附近 / `full` 全量排队 / `off` 零请求）、`archiveMaxMonths`（默认 36，更早的只留月份头与「打开该月」，一个请求都不发）、`archiveConcurrency`（4→3）；队列持有 `AbortController`，`pagehide` 掐断在飞请求、`pageshow.persisted` 补抓，单月失败重试 1 次；缓存键 v3→v4。50 个月假页实测：lazy 首屏 3 个请求、full 恰好 36 个、off 0 个 | `77a2164` |
 | v7.44 | 2026-11-26 | 首帧闸门改为模块级隔离：任一初始化模块报错不再卡住放行，CSS 兜底 2.5s→1.5s、JS 强制放行 1.5s→1.2s | `9d25617` |
