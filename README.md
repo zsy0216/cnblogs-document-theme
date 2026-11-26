@@ -296,7 +296,7 @@ window.LS_CONFIG = {
 | `archiveConcurrency` | `3` | 归档同时在飞的请求数（上限 6）；页面离开时未完成的请求会被取消 |
 | `code` | `{ lineNumbers: true, copy: true }` | 代码块行号与复制按钮。`lineNumbers:false` 去行号（园方那套也一起收），`copy:false` 去按钮，`code:false` 整块不加工 |
 | `nav` | **按当前站点自动生成** | 顶栏。`{ brand, home, logo, mark, dark, links: [{ t, h, b, on }] }`，`links` 整体替换 |
-| `notice` | **博客园「公告」字段原文** | 公告。`{ show, title, html }`；`show:false` 不接管（卡片退回园方原生内容），`html:''`（默认）用后台公告字段 |
+| `notice` | **博客园「公告」字段原文** | 公告。`{ show, title, html }`；`show:false` 不接管（卡片退回园方原生内容），`html:''`（默认）用后台公告字段。**`html` 是你自己写的 HTML，会原样插进页面，别填别人提供的内容**；渲染前有轻量拦截，含 `<script` 或 `on*=` 事件属性时整段不渲染 |
 | `catbar` | `{ mode:'auto', count:true, all:true, max:0 }` | 列表页顶部的分类筛选条。`{ show, mode, list, hide, count, all, max }`：`mode:'pick'` 只显示 `list` 里的（顺序即显示顺序），`hide` 精确藏掉个别分类，`max` 截断并补「更多 ›」，`show:false` 整条不出现 |
 
 ### 不配也能用（v7.18 起）
@@ -314,6 +314,11 @@ window.LS_CONFIG = {
 `h` 里的 `{ym}` / `{y}` / `{m}` 会展开成当前年月，归档这一类带年月的地址不用每月手改。
 公告的 `.qb-notice-tip` / `.qb-notice-links` 是内置样式类，颜色走变量，暗色自动跟随。
 菜单与 logo 的完整写法见[自定义顶栏](docs/自定义顶栏.md)。
+
+> **公告注入边界**：`notice.html` 是站长自己写的 HTML，会以 `innerHTML` **原样插入页面**，不是转义后的纯文本。这意味着：
+> - 只填你自己写的内容，**不要粘贴他人提供的 HTML**（第三方文案、复制来的代码片段里可能夹带脚本）；
+> - 渲染前有一道轻量拦截：只要含 `<script` 或 `on*=` 事件属性（`onclick`/`onerror`/`onload` 等），**整段公告就不渲染**（宁可空着也不执行脚本）；
+> - 这不是完备的消毒器——它只挡「能直接执行」的两种形态，不解析 HTML。真要在公告里放交互，请确认来源可信后再关掉这条心智负担。
 
 优先级：**内置默认值 < `LS_CONFIG` < 用户手动选择（仅暗色一项）**。`nav` 与 `notice` 支持逐项覆盖，只写想改的键即可。
 

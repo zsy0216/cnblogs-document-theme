@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.58 · 2026-11-26 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.59 · 2026-11-26 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.58 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.59 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -111,7 +111,11 @@
 
       /* 公告：show:false 隐藏；title 改标题；html 改正文（支持标签）。
          html 为空字符串时退回博客园「公告」字段的原文 —— v7.18 起这就是默认行为，
-         不再内置作者本人的公告文案（以前别的站会显示作者写的公告）。 */
+         不再内置作者本人的公告文案（以前别的站会显示作者写的公告）。
+
+         安全提示：html 是你自己写的 HTML，会原样 innerHTML 插进页面，别填别人给的内容。
+         渲染前有轻量拦截：含 <script 或 on*= 事件属性（onclick/onerror/onload 等）时
+         整段不渲染，宁可公告空着也不执行来路不明的脚本。 */
       notice: {
         show: true,
         title: '公告',
@@ -416,12 +420,31 @@
 
   /* ============ 0c. 公告：同样按配置渲染 ============
      配置了 notice.html 就接管，并把博客园「公告」字段渲染出来的原生容器藏掉，避免重复；
-     没配（html 为空）就完全交给后台字段，行为与旧版一致。 */
+     没配（html 为空）就完全交给后台字段，行为与旧版一致。
+
+     注意：notice.html 是站长自己写的 HTML，会原样 innerHTML 插进页面，别填别人给的内容。
+     渲染前过一道 noticeHtmlSafe()：只要含 <script 或 on*= 事件属性，整段就不渲染
+     （宁可公告空着，也不放进能执行脚本的东西）。 */
+
+  /* 轻量拦截：命中 script 或内联事件属性就返回 false（整段不渲染）。
+     不是完备的 sanitizer，只是把「能直接执行」的两类危险形态挡在门外 ——
+     站长自写公告里的 <style>/<iframe>/<img onerror> 都算 on*=，一并拦掉。 */
+  function noticeHtmlSafe(html) {
+    if (!html) return false;
+    var s = String(html);
+    /* <script 及 < script 之类带空格的变体（忽略大小写） */
+    if (/<\s*script\b/i.test(s)) return false;
+    /* on*= 事件属性：onclick / onerror / onload 等，含 on= 形式的属性名 */
+    if (/\son[a-z0-9_]*\s*=/i.test(s)) return false;
+    return true;
+  }
+
   function renderNotice() {
     var c = CFG.notice;
     if (!c || c.show === false) return;
     var html = c.html || '';
     if (!html) return;
+    if (!noticeHtmlSafe(html)) return;
     if (document.getElementById('qb-notice')) return;
 
     var host = document.getElementById('sidebar_news');
