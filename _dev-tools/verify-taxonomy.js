@@ -13,6 +13,8 @@
  *   4) 分类页保留筛选条并高亮当前项，首页高亮「全部」
  *   5) 分类名单 7 天内走 localStorage，第二次访问不再打 /categories
  *   6) 取不到名单时降级：不留空壳、不硬编分类、不建筛选条
+ *   7) 失败写 1 小时负缓存：期间再进站（含列表页）一个请求都不发，到期后才重试；
+ *      解析出空名单同样算失败；成功后清标记
  */
 const fs = require('fs');
 const { chromium } = require('playwright-core');
@@ -120,6 +122,68 @@ async function open(browser, opts) {
   await p.addScriptTag({ url: 'https://www.cnblogs.com/document-theme.js' });
   await p.waitForTimeout(1000);
   return { ctx, p, errs, catHits };
+}
+
+/* 同一个上下文的连续进站（localStorage 才留得住）。state.mode 可在两次访问之间改：
+   'fail' 500 / 'empty' 200 但没有分类条目 / 'ok' 正常名单。
+   poke() 用来在页面里改 localStorage，且**不注入脚本**，所以不会触发任何请求。 */
+async function seq(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const state = { mode: 'fail', hits: 0, html: '', errs: [] };
+  await ctx.route('**/*', async (route) => {
+    const u = route.request().url();
+    if (u.endsWith('/document-theme.js')) {
+      return route.fulfill({ contentType: 'application/javascript', body: BUNDLE });
+    }
+    if (/\/categories$/.test(u)) {
+      state.hits += 1;
+      if (state.mode === 'fail') return route.fulfill({ status: 500, body: 'boom' });
+      if (state.mode === 'empty') {
+        return route.fulfill({
+          contentType: 'text/html; charset=utf-8',
+          body: '<!doctype html><html><body><div class="forFlow"></div></body></html>',
+        });
+      }
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', body: CATS_HTML });
+    }
+    if (u.includes('images.cnblogs.com') || u.includes('blog-static')) {
+      return route.fulfill({ status: 404, body: '' });
+    }
+    /* 脚本写进页面里（模拟页脚贴脚本）：解析期就执行，之后 DCL 还会再调一次
+       initTaxonomy —— 正是「一次进站发两个 /categories」的复现条件 */
+    return route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: state.html.replace('</body>',
+        '<script src="https://www.cnblogs.com/document-theme.js"></script></body>'),
+    });
+  });
+
+  async function visit(url, html) {
+    state.html = html;
+    const p = await ctx.newPage();
+    p.on('pageerror', (e) => { if (!/Permissions policy/i.test(e.message)) state.errs.push(e.message); });
+    await p.goto(url, { waitUntil: 'load' });
+    await p.waitForTimeout(900);
+    const r = await p.evaluate(() => ({
+      cats: window.__qbCats || '',
+      cat: document.querySelectorAll('.qb-tax-cat').length,
+      tag: document.querySelectorAll('.qb-tax-tag').length,
+      bar: document.querySelectorAll('.qb-catbar').length,
+      keys: Object.keys(localStorage).filter((k) => k.indexOf('qb-cats') === 0).sort(),
+    }));
+    await p.close();
+    return r;
+  }
+
+  async function poke(code) {
+    state.html = '<!doctype html><html><body>poke</body></html>';
+    const p = await ctx.newPage();
+    await p.goto(SITE, { waitUntil: 'domcontentloaded' });
+    await p.evaluate(code);
+    await p.close();
+  }
+
+  return { ctx, state, visit, poke };
 }
 
 (async () => {
@@ -291,6 +355,51 @@ async function open(browser, opts) {
     const b = await open(browser, { url: SITE, html: LIST_HTML, catsFail: true });
     eq('列表页不建空筛选条', await b.p.evaluate(() => document.querySelectorAll('.qb-catbar').length), 0);
     await b.ctx.close();
+  }
+
+  /* ---------- 8. 失败后的 1 小时负缓存 ---------- */
+  console.log('\n[8] /categories 失败的负缓存');
+  {
+    const s = await seq(browser);
+    const POST = postPage('TCP/IP,DHCP,ARP,NAT,子网掩码,计算机网络');
+
+    const a = await s.visit(SITE + 'p/fake.html', POST);
+    eq('首次失败只发 1 个请求（boot 与 DCL 不各发一次）', s.state.hits, 1);
+    eq('状态记为 fail', a.cats, 'fail');
+    eq('不显示分类胶囊', a.cat, 0);
+    eq('全部当标签显示', a.tag, 4);
+    ck('写下失败标记', a.keys.some((k) => k.indexOf('qb-cats-fail-v1:') === 0), a.keys);
+    ck('没有写名单缓存', !a.keys.some((k) => k === 'qb-cats-v1:www.cnblogs.com/zhangshuaiyin'), a.keys);
+
+    const b = await s.visit(SITE, LIST_HTML);
+    eq('1 小时内再进站不再请求', s.state.hits, 1);
+    eq('状态记为 neg（负缓存命中）', b.cats, 'neg');
+    eq('列表页仍不建筛选条', b.bar, 0);
+
+    /* 把标记改成 1 小时零 2 分钟前：到期后应当再试一次 */
+    await s.poke(() => {
+      const k = Object.keys(localStorage).find((x) => x.indexOf('qb-cats-fail-v1:') === 0);
+      if (k) localStorage.setItem(k, String(Date.now() - 3720000));
+    });
+    s.state.mode = 'ok';
+    const c = await s.visit(SITE, LIST_HTML);
+    eq('到期后再试一次', s.state.hits, 2);
+    eq('成功后恢复筛选条', c.bar, 1);
+    eq('状态记为 ok', c.cats, 'ok');
+    ck('成功后清掉失败标记', !c.keys.some((k) => k.indexOf('qb-cats-fail-v1:') === 0), c.keys);
+    ck('成功后写入名单缓存', c.keys.some((k) => k === 'qb-cats-v1:www.cnblogs.com/zhangshuaiyin'), c.keys);
+
+    /* 200 但解析不出条目：模板改版长这样，也必须算失败 */
+    await s.poke(() => Object.keys(localStorage)
+      .filter((k) => k.indexOf('qb-cats') === 0).forEach((k) => localStorage.removeItem(k)));
+    s.state.mode = 'empty';
+    const d = await s.visit(SITE + 'p/fake.html', POST);
+    eq('解析不出条目也算失败', d.cats, 'fail');
+    ck('解析空也要写失败标记', d.keys.some((k) => k.indexOf('qb-cats-fail-v1:') === 0), d.keys);
+    eq('不写空名单缓存', d.keys.filter((k) => k === 'qb-cats-v1:www.cnblogs.com/zhangshuaiyin').length, 0);
+
+    ck('全程无未捕获异常', s.state.errs.length === 0, s.state.errs);
+    await s.ctx.close();
   }
 
   await browser.close();

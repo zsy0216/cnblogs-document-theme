@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.45 · 2026-11-26 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.46 · 2026-11-26 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.45 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.46 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -1383,13 +1383,23 @@
        列表页 —— 每篇的分类不可得（只能抓 7 个分类页反查，约 140KB，不值），
                  改成顶部一条分类筛选条：一次拿全站分类，翻页也不会断。
      两边共用同一份分类名单：localStorage 存 7 天。名单没到位时先用「keywords 末位是分类」
-     这条临时判据占位，名单到了再按名字复核 —— 后台改过「关键字」设置时能自动纠正回来。 */
+     这条临时判据占位，名单到了再按名字复核 —— 后台改过「关键字」设置时能自动纠正回来。
+     抓不到（403 / 404 / 被拦 / 解析不出条目）时另存一条 1 小时的失败标记：标记有效期内
+     直接降级成「只显示标签、不建筛选条」，不再为每次进站重复打这个必挂的请求。 */
   var CAT_KEY = 'qb-cats-v1:';
+  var CAT_FAIL_KEY = 'qb-cats-fail-v1:';
   var CAT_TTL = 7 * 24 * 3600 * 1000;
-  var TAXO = { list: null, pending: false, done: false };
+  /* 失败负缓存 1 小时：名单抓不到时，读者每次进站都会再打一次同一个必挂的请求
+     （博客园没有这个页、被代理拦、模板改版解析不出条目），一小时一次足够试探恢复。 */
+  var CAT_FAIL_TTL = 3600 * 1000;
+  var TAXO = { list: null, pending: false, done: false, waiters: [] };
 
   function catStoreKey() {
     return CAT_KEY + location.host + (APP ? '/' + APP : '');
+  }
+
+  function catFailKey() {
+    return CAT_FAIL_KEY + location.host + (APP ? '/' + APP : '');
   }
 
   function readCats() {
@@ -1405,6 +1415,39 @@
     try {
       localStorage.setItem(catStoreKey(), JSON.stringify({ t: Date.now(), list: list }));
     } catch (e) { /* 隐私模式 / 配额满：只是不缓存，不影响本次渲染 */ }
+  }
+
+  /* 负缓存里存的是「失败时刻」。返回已过去多少毫秒，0 表示没有有效标记（可以再试）。
+     时间戳落在未来（改过系统时间 / 从别的设备同步过来）也当作过期并清掉 ——
+     一条脏记录不该把筛选条永久封掉。 */
+  function catFailAge() {
+    try {
+      var t = +localStorage.getItem(catFailKey()) || 0;
+      if (!t) return 0;
+      var age = Date.now() - t;
+      if (age < 0 || age >= CAT_FAIL_TTL) { localStorage.removeItem(catFailKey()); return 0; }
+      return age;
+    } catch (e) { return 0; }
+  }
+
+  function markCatFail() {
+    try { localStorage.setItem(catFailKey(), String(Date.now())); } catch (e) { /* 不缓存也没关系 */ }
+  }
+
+  function clearCatFail() {
+    try { localStorage.removeItem(catFailKey()); } catch (e) { /* 同上 */ }
+  }
+
+  /* 调试用：分类名单这一步走到哪儿了（load / ok / fail / neg / none / cache）。
+     排查「列表页为什么没有筛选条」时先看这个，比翻网络面板快。 */
+  function setCatState(s) { window.__qbCats = s; }
+
+  function flushCats() {
+    var q = TAXO.waiters;
+    TAXO.waiters = [];
+    q.forEach(function (fn) {
+      try { fn(); } catch (e) { try { console.warn('[qb] 分类名单回调失败', e); } catch (_) {} }
+    });
   }
 
   /* 分类页条目形如 <a href="/app/category/1475104.html">后端(34)</a>，
@@ -1425,19 +1468,49 @@
     return out;
   }
 
+  /* 取名单。一次页面最多发一次请求，失败写 1 小时负缓存。
+     改之前有两处重复：boot 与 DOMContentLoaded 各调一次 initTaxonomy，
+     于是失败时一次进站打两次同一个请求，而且每次进站都重来一遍。 */
   function loadCats(cb) {
+    if (cb) TAXO.waiters.push(cb);
     var hit = readCats();
-    if (hit) { TAXO.list = hit; TAXO.done = true; if (cb) cb(); return; }
-    if (!window.fetch) { TAXO.done = true; if (cb) cb(); return; }
+    if (hit) {
+      TAXO.list = hit; TAXO.done = true; setCatState('cache');
+      flushCats(); return;
+    }
+    /* 已有结论（成功 / 失败 / 负缓存）或请求在飞：等 flush，别再发一次 */
+    if (TAXO.done || TAXO.pending) return;
+    if (!window.fetch) { TAXO.done = true; setCatState('none'); flushCats(); return; }
+    /* 负缓存有效期内直接走降级：文章页只剩标签，列表页不建条 */
+    if (catFailAge()) {
+      TAXO.done = true; setCatState('neg');
+      flushCats(); return;
+    }
     TAXO.pending = true;
+    setCatState('load');
     fetch(HOME + 'categories', { credentials: 'same-origin' })
       .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.text(); })
       .then(function (h) {
         var list = parseCats(h);
-        if (list.length) { TAXO.list = list; writeCats(list); }
+        /* 解析不出条目也算失败：模板改版、被中间层换成别的页面都长这样。
+           当成成功的话，接下来 7 天都拿不到筛选条，而且没人知道 */
+        if (!list.length) throw new Error('empty');
+        TAXO.list = list;
+        writeCats(list);
+        clearCatFail();
+        setCatState('ok');
       })
-      .catch(function () { /* 取不到就退化成「只显示标签」：不建筛选条，不硬编分类 */ })
-      .then(function () { TAXO.pending = false; TAXO.done = true; if (cb) cb(); });
+      .catch(function (e) {
+        /* 明确离线时不记：断网不是站点的问题，否则一断网就把筛选条封一小时。
+           navigator.onLine 只有 false 可信（true 可能是因为连着没有出口的局域网）。 */
+        if (!navigator || navigator.onLine !== false) markCatFail();
+        setCatState('fail');
+        try { if (window.console && console.debug) console.debug('[qb] 分类名单取不到，降级', e && e.message); } catch (_) {}
+      })
+      .then(function () {
+        TAXO.pending = false; TAXO.done = true;
+        flushCats();
+      });
   }
 
   /* keywords 形如 "TCP/IP,DHCP,ARP,NAT,子网掩码,计算机网络"。去空去重，保持原序。 */
@@ -1676,7 +1749,8 @@
 
   /* 名单命中缓存时全部同步画完，首帧就是完整的；未命中先按临时判据占位，
      名单回来再复核一次。TAXO.pending 会被 settle 读到，首访宁可晚一百毫秒，
-     也不要让筛选条在页面显示之后再「长出来」。 */
+     也不要让筛选条在页面显示之后再「长出来」。
+     命中负缓存时这里不会发请求、也不会让 settle 等 —— 页面按「只有标签」直接放行。 */
   function initTaxonomy() {
     if (!TAXO.list) {
       var hit = readCats();

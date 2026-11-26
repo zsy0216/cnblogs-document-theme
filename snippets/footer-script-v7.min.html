@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.45 · 2026-11-26 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.46 · 2026-11-26 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -959,10 +959,15 @@ buildAnchors(body);
 buildCopyright(body);
 }
 var CAT_KEY = 'qb-cats-v1:';
+var CAT_FAIL_KEY = 'qb-cats-fail-v1:';
 var CAT_TTL = 7 * 24 * 3600 * 1000;
-var TAXO = { list: null, pending: false, done: false };
+var CAT_FAIL_TTL = 3600 * 1000;
+var TAXO = { list: null, pending: false, done: false, waiters: [] };
 function catStoreKey() {
 return CAT_KEY + location.host + (APP ? '/' + APP : '');
+}
+function catFailKey() {
+return CAT_FAIL_KEY + location.host + (APP ? '/' + APP : '');
 }
 function readCats() {
 try {
@@ -976,6 +981,29 @@ function writeCats(list) {
 try {
 localStorage.setItem(catStoreKey(), JSON.stringify({ t: Date.now(), list: list }));
 } catch (e) { }
+}
+function catFailAge() {
+try {
+var t = +localStorage.getItem(catFailKey()) || 0;
+if (!t) return 0;
+var age = Date.now() - t;
+if (age < 0 || age >= CAT_FAIL_TTL) { localStorage.removeItem(catFailKey()); return 0; }
+return age;
+} catch (e) { return 0; }
+}
+function markCatFail() {
+try { localStorage.setItem(catFailKey(), String(Date.now())); } catch (e) { }
+}
+function clearCatFail() {
+try { localStorage.removeItem(catFailKey()); } catch (e) { }
+}
+function setCatState(s) { window.__qbCats = s; }
+function flushCats() {
+var q = TAXO.waiters;
+TAXO.waiters = [];
+q.forEach(function (fn) {
+try { fn(); } catch (e) { try { console.warn('[qb] 分类名单回调失败', e); } catch (_) {} }
+});
 }
 function parseCats(html) {
 var doc = new DOMParser().parseFromString(html, 'text/html');
@@ -993,18 +1021,39 @@ out.push({ n: name, u: href, c: m ? parseInt(m[2], 10) : 0 });
 return out;
 }
 function loadCats(cb) {
+if (cb) TAXO.waiters.push(cb);
 var hit = readCats();
-if (hit) { TAXO.list = hit; TAXO.done = true; if (cb) cb(); return; }
-if (!window.fetch) { TAXO.done = true; if (cb) cb(); return; }
+if (hit) {
+TAXO.list = hit; TAXO.done = true; setCatState('cache');
+flushCats(); return;
+}
+if (TAXO.done || TAXO.pending) return;
+if (!window.fetch) { TAXO.done = true; setCatState('none'); flushCats(); return; }
+if (catFailAge()) {
+TAXO.done = true; setCatState('neg');
+flushCats(); return;
+}
 TAXO.pending = true;
+setCatState('load');
 fetch(HOME + 'categories', { credentials: 'same-origin' })
 .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.text(); })
 .then(function (h) {
 var list = parseCats(h);
-if (list.length) { TAXO.list = list; writeCats(list); }
+if (!list.length) throw new Error('empty');
+TAXO.list = list;
+writeCats(list);
+clearCatFail();
+setCatState('ok');
 })
-.catch(function () { })
-.then(function () { TAXO.pending = false; TAXO.done = true; if (cb) cb(); });
+.catch(function (e) {
+if (!navigator || navigator.onLine !== false) markCatFail();
+setCatState('fail');
+try { if (window.console && console.debug) console.debug('[qb] 分类名单取不到，降级', e && e.message); } catch (_) {}
+})
+.then(function () {
+TAXO.pending = false; TAXO.done = true;
+flushCats();
+});
 }
 function postKeywords() {
 var m = document.querySelector('meta[name="keywords"]');
