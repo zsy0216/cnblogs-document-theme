@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.39 · 2026-11-18 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.40 · 2026-11-26 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.39 · 2026-11-18 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.40 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -154,7 +154,13 @@
     })(d, u, 0);
     /* 强调色只改 CSS 变量，不动任何一条样式规则。
        必须连 .qb-dark 一起写：暗色下 html/body 各自重定义了 --accent，
-       只写给 :root 会被暗色那两条覆盖回去。 */
+       只写给 :root 会被暗色那两条覆盖回去。
+
+       三个变量都必须 !important（v7.40 修，和 v7.33 的取色面板同一个坑）：
+       这段 <style> 追加在 head 末尾，而主题样式是页首 document.write 出来的 <link>，
+       解析顺序上反而排在它后面 —— 同为 :root、同特异度，后者赢。
+       表现是「配置里写了 accent，前台还是紫的」，且不报错、不看计算样式发现不了。
+       实测 2026-11-26：不带 !important 时 --accent 仍是 #d05ce8。 */
     var hex = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(d.accent || '').trim());
     if (hex) {
       var h = hex[1];
@@ -169,7 +175,8 @@
         var st = document.createElement('style');
         st.id = 'qb-cfg-accent';
         st.textContent = ':root,html.qb-dark,body.qb-dark{--accent:#' + h +
-          ';--accent-deep:' + deep + ';--accent-soft:rgba(' + r + ',' + g + ',' + b + ',.13)}';
+          ' !important;--accent-deep:' + deep + ' !important;--accent-soft:rgba(' +
+          r + ',' + g + ',' + b + ',.13) !important}';
         (document.head || document.documentElement).appendChild(st);
       } catch (e) { /* 无 head 时忽略，配色退回默认 */ }
     }

@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.39 · 2026-11-18 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.40 · 2026-11-26 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -102,7 +102,8 @@ try {
 var st = document.createElement('style');
 st.id = 'qb-cfg-accent';
 st.textContent = ':root,html.qb-dark,body.qb-dark{--accent:#' + h +
-';--accent-deep:' + deep + ';--accent-soft:rgba(' + r + ',' + g + ',' + b + ',.13)}';
+' !important;--accent-deep:' + deep + ' !important;--accent-soft:rgba(' +
+r + ',' + g + ',' + b + ',.13) !important}';
 (document.head || document.documentElement).appendChild(st);
 } catch (e) { }
 }

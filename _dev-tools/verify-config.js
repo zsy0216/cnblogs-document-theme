@@ -159,6 +159,22 @@ function state() {
     line(st.accent === '#2f9e44', 'accent 生效', st.accent);
     line(st.top === true, 'backToTop 保持默认开启');
     line(st.panels > 0, '面板仍生成', st.panels + ' 个');
+
+    /* 3b. 托管形态的级联顺序（v7.40 的坑，必须留在用例里）：
+       页首的样式是外链 link，解析顺序上排在注入的 <style> 之后；同为 :root、
+       同特异度时后出现的赢 —— 少了 !important，配置的强调色就被主题的紫色盖回去。
+       上面那条断言测不出来，因为 setup 为了别的断言先摘掉了这个 link（见 55 行）。
+       这里把主题样式重新追到 head 末尾，等效复现托管形态的文档顺序。 */
+    await p.evaluate((css) => {
+      const s = document.createElement('style');
+      s.id = 'qb-verify-late';
+      s.textContent = css;
+      document.head.appendChild(s);
+    }, CSS);
+    await p.waitForTimeout(120);
+    const st2 = await p.evaluate(state);
+    line(st2.accent === '#2f9e44', '强调色压得住后到的主体样式', st2.accent);
+
     line(errs.length === 0, '无报错', errs.join(' / '));
     await ctx.close();
   }

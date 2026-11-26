@@ -206,7 +206,7 @@ window.LS_CONFIG = {
 | `archiveTtl` | `24` | 归档单月缓存有效期（小时）；篇数一变仍会立即失效 |
 | `code` | `{ lineNumbers: true, copy: true }` | 代码块行号与复制按钮。`lineNumbers:false` 去行号（园方那套也一起收），`copy:false` 去按钮，`code:false` 整块不加工 |
 | `nav` | **按当前站点自动生成** | 顶栏。`{ brand, home, logo, mark, dark, links: [{ t, h, b, on }] }`，`links` 整体替换 |
-| `notice` | **博客园「公告」字段原文** | 公告。`{ show, title, html }`；`show:false` 隐藏，`html:''`（默认）用后台公告字段 |
+| `notice` | **博客园「公告」字段原文** | 公告。`{ show, title, html }`；`show:false` 不接管（卡片退回园方原生内容），`html:''`（默认）用后台公告字段 |
 | `catbar` | `{ mode:'auto', count:true, all:true, max:0 }` | 列表页顶部的分类筛选条。`{ show, mode, list, hide, count, all, max }`：`mode:'pick'` 只显示 `list` 里的（顺序即显示顺序），`hide` 精确藏掉个别分类，`max` 截断并补「更多 ›」，`show:false` 整条不出现 |
 
 ### 不配也能用（v7.18 起）
@@ -227,6 +227,8 @@ window.LS_CONFIG = {
 
 优先级：**内置默认值 < `LS_CONFIG` < 用户手动选择（仅暗色一项）**。`nav` 与 `notice` 支持逐项覆盖，只写想改的键即可。
 
+**每个键的开关前后对照图**（22 组，全部用当前源码在线上页面实拍）见[配置手册](docs/配置手册.md)。
+
 > **命名说明**：`LS` = 流苏（LiuSu）的拼音首字母。v6.29 及以前叫 `window.QB_CONFIG`，两个名字等价，
 > **同时写时 `LS_CONFIG` 优先**，老配置一个字都不用改。
 > 反过来说，`LS_CONFIG` 里**不要写与默认值相同的键**（例如 `accent: ''`）—— 它会把
@@ -238,6 +240,7 @@ window.LS_CONFIG = {
 
 | 文档 | 内容 |
 |:---|:---|
+| [配置手册](docs/配置手册.md) | **每个配置项的开关前后对照图**、优先级与合并规则、常用组合、排错表 |
 | [安装-详解](docs/安装-详解.md) | 验收清单、排错表、切页不闪的逐帧实测与修法 |
 | [备选-内联安装](docs/备选-内联安装.md) | 不上传文件、三字段全内联的装法与排错 |
 | [自定义顶栏](docs/自定义顶栏.md) | 菜单、logo、favicon、顶栏样式 |
