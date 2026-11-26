@@ -111,6 +111,15 @@ const ITEMS = [
     b: { del: ['archive'] }, lb: 'archive: true（默认）',
     clip: { box: [296, 56, 650, 520] },
   },
+  {
+    id: 'archive-max', page: 'archive', group: '页面加工',
+    a: { cfg: { archiveMaxMonths: 1 } }, la: 'archiveMaxMonths: 1',
+    b: { del: ['archiveMaxMonths'] }, lb: 'archiveMaxMonths: 36（默认）',
+    /* 最新月有 15 篇，分界线落在 700px 左右：往下滚一点，正好把
+       「分界线 + 下个月的打开该月」一起收进画面 */
+    scroll: 70,
+    clip: { box: [296, 56, 650, 800] },
+  },
 
   /* ---------- 代码块 ---------- */
   {

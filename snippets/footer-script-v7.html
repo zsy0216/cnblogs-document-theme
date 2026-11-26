@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.44 · 2026-11-26 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.45 · 2026-11-26 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.44 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.45 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -64,6 +64,13 @@
       pager: true,       /* 列表页分页整理 */
       archive: true,     /* 归档页聚合成全站时间线 */
       archiveTtl: 24,    /* 归档单月缓存有效期（小时） */
+      /* 归档抓取的三道闸门（v7.45）。不配就是这里的值，配错也不会白屏：
+         archiveMode  'lazy' 只抓视口附近的月份（默认）| 'full' 进页面就把上限内的月份全部排队 | 'off' 不建时间线，0 请求
+         archiveMaxMonths 最多自动展开多少个月（默认 36，约三年）；更早的只留月份头 +「打开该月」链接
+         archiveConcurrency 同时在飞的请求数（默认 3） */
+      archiveMode: 'lazy',
+      archiveMaxMonths: 36,
+      archiveConcurrency: 3,
       /* 首帧闸门：true = 结构全部就位之前不显示页面（切页零中间态，推荐）。
          false = 边解析边显示（和 6.x 一样，内容逐渐出现，但可能看到右侧栏后补）。
          觉得「点开后要等一下」就设 false。 */
@@ -2282,10 +2289,11 @@
      1 行的自相矛盾画面。v6.27 及之前只按 24 小时失效，于是「当天先看过归档页、
      再发文章」就会把 1 篇的旧快照一直用到缓存过期。
 
-     key 带 v3：v2 条目没有 n 字段，读到时必然判为不一致而重抓一次；
-     clearArcCacheOld() 顺手删掉 v1/v2 的键，避免 localStorage 里堆几份过期快照。 */
+     key 带 v4：条目里多了 v 字段，抓取也开始带 AbortSignal（见 arcQueue）。
+     v3 的结构其实一样，升版是为了清掉「旧代码写的、来源不确定」的快照 ——
+     clearArcCacheOld() 顺手删掉 v1/v2/v3 的键，避免 localStorage 里堆几份过期快照。 */
   var ARC_TTL = (CFG.archiveTtl || 24) * 3600 * 1000;
-  var ARC_PREFIX = 'qb-arc-v3:';
+  var ARC_PREFIX = 'qb-arc-v4:';
 
   function arcSiteKey() {
     return location.pathname.split('/p/')[0];
@@ -2298,7 +2306,7 @@
   function readArcCache(key, expect) {
     try {
       var c = JSON.parse(localStorage.getItem(arcCacheKey(key)) || 'null');
-      if (!c || !c.t || Date.now() - c.t >= ARC_TTL || !c.d || !c.d.length) return null;
+      if (!c || c.v !== 4 || !c.t || Date.now() - c.t >= ARC_TTL || !c.d || !c.d.length) return null;
       /* 篇数对不上就当作没缓存（expect 为 0/undefined 时不校验） */
       if (expect && c.n !== expect) return null;
       return c.d;
@@ -2311,56 +2319,94 @@
     /* 抓到的不如侧栏说的多（归档页被截断、中间层改写）就不写缓存：
        宁可下次再抓一次，也不要把残缺快照固化 24 小时 */
     if (expect && items.length < expect) return;
-    try { localStorage.setItem(arcCacheKey(key), JSON.stringify({ t: Date.now(), n: items.length, d: items })); }
+    try { localStorage.setItem(arcCacheKey(key), JSON.stringify({ v: 4, t: Date.now(), n: items.length, d: items })); }
     catch (e) { /* 配额满或隐私模式，忽略 */ }
   }
 
   function clearArcCacheOld() {
     try {
       var site = arcSiteKey();
-      var dead = ['qb-arc-v1:' + site, 'qb-arc-v2:' + site];
+      var dead = ['qb-arc-v1:' + site, 'qb-arc-v2:' + site, 'qb-arc-v3:' + site];
       Object.keys(localStorage).forEach(function (k) {
-        if (dead.indexOf(k) >= 0 || k.indexOf('qb-arc-v2:' + site + ':') === 0) localStorage.removeItem(k);
+        if (dead.indexOf(k) >= 0) { localStorage.removeItem(k); return; }
+        if (/^qb-arc-v[123]:/.test(k) && k.indexOf(':' + site + ':') > 0) localStorage.removeItem(k);
       });
     } catch (e) { /* 隐私模式下 Object.keys(localStorage) 可能抛错 */ }
   }
 
-  function fetchArchiveMonth(mo) {
+  /* 单月抓取：失败重试一次就够 —— 网络抖一下不必等下次进站；被 abort 时立刻放弃，
+     绝不重试（读者已经走了，再发一次只是浪费他的流量） */
+  function fetchArchiveMonth(mo, signal) {
     var hit = readArcCache(mo.key, mo.n);
     if (hit) return Promise.resolve(hit);
     /* cache:'no-cache' —— 允许 304 复验，但强制问一次服务器。
        纯靠浏览器 HTTP 缓存的话，服务端已更新、本地那份还是旧的，
        上面按篇数做的失效就白费了 */
-    return fetch(mo.url, { credentials: 'same-origin', cache: 'no-cache' }).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.text();
-    }).then(function (h) {
-      var items = parseMonthPage(h, mo).items;
-      writeArcCache(mo.key, items, mo.n);
-      return items;
+    function once() {
+      return fetch(mo.url, {
+        credentials: 'same-origin',
+        cache: 'no-cache',
+        signal: signal
+      }).then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text();
+      }).then(function (h) {
+        var items = parseMonthPage(h, mo).items;
+        writeArcCache(mo.key, items, mo.n);
+        return items;
+      });
+    }
+    return once().catch(function (e) {
+      if (e && e.name === 'AbortError') throw e;
+      return once();
     });
   }
 
-  /* 并发闸门：同域连接数有限，最多 4 个在飞，其余排队。
-     滚动很快时 IO 会一次点亮很多月份，没有闸门会瞬间打出几十个请求 */
+  /* 并发闸门：同域连接数有限，最多 max 个在飞，其余排队。
+     滚动很快时 IO 会一次点亮很多月份，没有闸门会瞬间打出几十个请求。
+     顺带持有 AbortController：页面要走（pagehide）就把排队的清掉、把在飞的掐断 ——
+     读者已经离开，这些请求只占带宽，服务端却照样算一次访问。
+     返回对象而不是函数：调用方还要 abort / reset（bfcache 回来时重新武装）。 */
   function arcQueue(max) {
-    var q = [], running = 0;
+    var q = [], running = 0, ctl = null, dead = false;
+
+    function sig() {
+      if (!('AbortController' in window)) return undefined;
+      if (!ctl) ctl = new AbortController();
+      return ctl.signal;
+    }
     function pump() {
-      while (running < max && q.length) {
+      while (!dead && running < max && q.length) {
         var job = q.shift();
         running += 1;
         var fin = function () { running -= 1; pump(); };
-        Promise.resolve().then(job.fn).then(job.ok, job.bad).then(fin, fin);
+        Promise.resolve().then(function () { return job.fn(sig()); })
+          .then(job.ok, job.bad).then(fin, fin);
       }
     }
-    return function (fn, ok, bad) { q.push({ fn: fn, ok: ok, bad: bad }); pump(); };
+    return {
+      push: function (fn, ok, bad) {
+        /* 已经 abort 过：直接告诉调用方「被掐了」，别把状态卡在「加载中」 */
+        if (dead) { if (bad) bad({ name: 'AbortError' }); return; }
+        q.push({ fn: fn, ok: ok, bad: bad });
+        pump();
+      },
+      abort: function () {
+        dead = true;
+        q.length = 0;
+        if (ctl) { try { ctl.abort(); } catch (e) { /* 老浏览器 */ } ctl = null; }
+      },
+      reset: function () { dead = false; ctl = null; },
+      busy: function () { return running > 0 || q.length > 0; }
+    };
   }
 
   /* 正文骨架：年/月分组与「打开该月」入口先立起来（只用月份索引，零请求），
-     文章行随后异步填。即便抓取被拦，索引和月份入口也照样可用 */
-  function buildArchiveShell(box, months, curKey) {
+     文章行随后异步填。即便抓取被拦，索引和月份入口也照样可用。
+     capAt = 最多展开多少个月（更早的只给链接，永不发请求）。 */
+  function buildArchiveShell(box, months, curKey, capAt) {
     var map = {}, lastY = 0;
-    months.forEach(function (mo) {
+    months.forEach(function (mo, i) {
       if (mo.y !== lastY) {
         lastY = mo.y;
         var yTotal = 0;
@@ -2369,6 +2415,14 @@
         yh.appendChild(mk('span', 'qb-arc-yname', String(mo.y)));
         yh.appendChild(mk('span', 'qb-arc-ytotal', yTotal + ' 篇'));
         box.appendChild(yh);
+      }
+      var capped = i >= capAt;
+      /* 上限那条分界线只画一次，说明「为什么下面这些月份不展开」 */
+      if (capped && i === capAt) {
+        var cap = mk('div', 'qb-arc-cap');
+        cap.appendChild(mk('span', 'qb-arc-cap-t',
+          '以下 ' + (months.length - capAt) + ' 个月未在页内展开（最多自动展开 ' + capAt + ' 个月）'));
+        box.appendChild(cap);
       }
       var sec = mk('section', 'qb-arc-mo' + (mo.key === curKey ? ' qb-arc-cur' : ''));
       sec.id = 'qb-arc-' + mo.key;
@@ -2383,11 +2437,20 @@
       sec.appendChild(hd);
 
       var ul = mk('ul', 'qb-arc-list');
-      /* 占位而非「加载中」：滚动到附近才会真的发起请求。
-         同时按篇数预估高度 —— 否则未加载的月份只有一行高，十几个月份会全挤进首屏，
-         IntersectionObserver 一次性把所有请求都点亮，懒加载就白做了 */
-      ul.style.minHeight = (mo.n * 30 + 6) + 'px';
-      ul.appendChild(mk('li', 'qb-arc-tip qb-arc-pend', '· · ·'));
+      if (capped) {
+        /* 超出上限：直接给入口，不占位、不观察、不进队列 */
+        var jl = mk('li', 'qb-arc-tip');
+        var ja = mk('a', 'qb-arc-jump', '打开该月 · ' + mo.n + ' 篇 ↗');
+        ja.href = mo.url;
+        jl.appendChild(ja);
+        ul.appendChild(jl);
+      } else {
+        /* 占位而非「加载中」：滚动到附近才会真的发起请求。
+           同时按篇数预估高度 —— 否则未加载的月份只有一行高，十几个月份会全挤进首屏，
+           懒加载的「批」就失去意义 */
+        ul.style.minHeight = (mo.n * 30 + 6) + 'px';
+        ul.appendChild(mk('li', 'qb-arc-tip qb-arc-pend', '· · ·'));
+      }
       sec.appendChild(ul);
       box.appendChild(sec);
       map[mo.key] = ul;
@@ -2510,7 +2573,7 @@
 
   /* 条件补齐后重建（也用于「已经回退过、后来又读到月份」的自愈） */
   function retryFullArchive(left) {
-    if (!CFG.archive) return false;
+    if (!CFG.archive || CFG.archiveMode === 'off') return false;
     if (!left || document.querySelector('.qb-archive')) return false;
     if (!/\/p\/archive\/\d{4}\/\d{1,2}/.test(location.pathname)) return false;
     if (readArchiveMonths().length < 2) return false;
@@ -2580,6 +2643,9 @@
 
   function buildFullArchive(left) {
     if (!/\/p\/archive\/\d{4}\/\d{1,2}/.test(location.pathname)) return false;
+    /* archiveMode:'off' 与 archive:false 等价：不建时间线、一个归档请求都不发。
+       原生单月列表照常 —— unlock() 会把 qb-arc-page 摘掉，不用等 CSS 那 1.5 秒兜底 */
+    if (!CFG.archive || CFG.archiveMode === 'off') return false;
     /* 幂等：页脚 HTML 万一贴了两遍、或脚本被重复执行，不要在页面上再叠一份时间线 */
     if (document.querySelector('.qb-archive')) return true;
     var entry = document.querySelector('#mainContent .entrylist');
@@ -2607,11 +2673,22 @@
     var panel = makePanel('全部归档', total + ' 篇');
     left.insertBefore(panel, left.firstChild);
 
+    /* 上限与并发：数字写错（字符串、0、负数、NaN）一律回退默认值，不抛错。
+       上限取「最近的 N 个月」—— 老读者翻到三年前是少数，长尾给链接就够，
+       而首访请求数正是被这段长尾撑起来的。 */
+    var maxMonths = parseInt(CFG.archiveMaxMonths, 10);
+    if (!(maxMonths > 0)) maxMonths = 36;
+    maxMonths = Math.min(maxMonths, months.length);
+    var conc = parseInt(CFG.archiveConcurrency, 10);
+    if (!(conc > 0)) conc = 3;
+    conc = Math.min(conc, 6);
+
     var box = mk('div', 'qb-archive');
     var hd = mk('div', 'qb-arc-hd');
     hd.appendChild(mk('span', 'qb-arc-title', '全部归档'));
     hd.appendChild(mk('span', 'qb-arc-meta',
-      total + ' 篇 · ' + months.length + ' 个月 · ' +
+      total + ' 篇 · ' + months.length + ' 个月' +
+      (maxMonths < months.length ? '（展开最近 ' + maxMonths + ' 个）' : '') + ' · ' +
       months[months.length - 1].key + ' → ' + months[0].key));
     box.appendChild(hd);
     var bodyBox = mk('div', 'qb-arc-body');
@@ -2619,50 +2696,107 @@
     entry.parentNode.insertBefore(box, entry);
     entry.style.display = 'none';
 
-    var map = buildArchiveShell(bodyBox, months, curKey);
-    var byKey = {}, state = {};
-    months.forEach(function (mo) { byKey[mo.key] = mo; });
-    var enqueue = arcQueue(4);
+    var map = buildArchiveShell(bodyBox, months, curKey, maxMonths);
+    var byKey = {}, ord = {}, state = {};
+    months.forEach(function (mo, i) {
+      byKey[mo.key] = mo;
+      ord[mo.key] = i;
+      /* 超出上限的月份标成 cap：IO、左栏索引、pageshow 补抓，任何路径都不再发请求 */
+      if (i >= maxMonths) state[mo.key] = 'cap';
+    });
+    var queue = arcQueue(conc);
+    var stuck = {};   /* 被 pagehide 掐断、等 bfcache 回来再补的月份 */
 
     /* 逐月加载：同一个月份只抓一次，成败都记账，滚动来回不会重复请求 */
     function loadMonth(key) {
       var mo = byKey[key];
-      if (!mo || state[key]) return;
+      if (!mo || state[key]) return false;
       state[key] = 'load';
       var ul = map[key];
       if (ul) { ul.innerHTML = ''; ul.appendChild(mk('li', 'qb-arc-tip', '加载中…')); }
-      enqueue(function () { return fetchArchiveMonth(mo); }, function (items) {
+      queue.push(function (signal) { return fetchArchiveMonth(mo, signal); }, function (items) {
         state[key] = 'ok';
         fillArchiveMonth(ul, mo, items);
-      }, function () {
+      }, function (err) {
+        /* 页面要走被掐断的：把占位还原、记下来等 pageshow 再补，
+           否则这一格会永远停在「加载中…」 */
+        if (err && err.name === 'AbortError') {
+          delete state[key];
+          stuck[key] = 1;
+          if (ul) {
+            ul.innerHTML = '';
+            ul.style.minHeight = (mo.n * 30 + 6) + 'px';
+            ul.appendChild(mk('li', 'qb-arc-tip qb-arc-pend', '· · ·'));
+          }
+          return;
+        }
         /* 抓不到（扩展拦截、代理、CSP）就给「打开该月」入口，不留空白、不无限转圈；
            不记成已失败，下次点左栏索引还能再试一次 */
         delete state[key];
         fillArchiveMonth(ul, mo, null);
       });
+      return true;
     }
 
-    /* 只抓「快滚到的月份」：首屏 3~5 个请求，滚下去再按月补。
-       没有 IntersectionObserver 的老浏览器直接全量，行为与旧版一致 */
-    if ('IntersectionObserver' in window) {
+    if (CFG.archiveMode === 'full') {
+      /* 全量：上限内的月份一次排队，并发仍受 conc 约束。
+         这是给「站很小、就想要一次抓完」的人留的开关，默认不用 */
+      months.slice(0, maxMonths).forEach(function (mo) { loadMonth(mo.key); });
+    } else if ('IntersectionObserver' in window) {
+      /* 懒加载：IO 只负责登记「视口附近有谁」，真正抓几个由 pumpNear 决定。
+         · rootMargin 250px（旧版 600px）—— 首屏本就只需要屏幕里那几个月；
+         · 每批最多 3 个 —— 一屏能同时看到三四个月，整屏点亮等于首访发六七个请求；
+           滚一下补一批，直到把上限内的月份补完；
+         · 90ms 防抖 —— 快速甩到底时中间掠过的月份不再逐个点亮，只抓停下来的那一屏。 */
+      var near = {}, nearT = 0, BATCH = 3;
+
+      function pumpNear() {
+        nearT = 0;
+        var keys = Object.keys(near).filter(function (k) { return !state[k]; });
+        if (!keys.length) return;
+        keys.sort(function (a, b) { return ord[a] - ord[b]; });
+        keys.slice(0, BATCH).forEach(function (k) { delete near[k]; loadMonth(k); });
+      }
+      function schedulePump() {
+        if (nearT) clearTimeout(nearT);
+        nearT = setTimeout(pumpNear, 90);
+      }
+
       var io = new IntersectionObserver(function (ents) {
         ents.forEach(function (en) {
-          if (!en.isIntersecting) return;
           var k = en.target.getAttribute('data-arc-key');
           if (!k) return;
-          io.unobserve(en.target);
-          loadMonth(k);
+          if (en.isIntersecting) near[k] = 1;
+          else delete near[k];
         });
-      }, { rootMargin: '600px 0px' });
-      months.forEach(function (mo) {
+        schedulePump();
+      }, { rootMargin: '250px 0px' });
+
+      months.slice(0, maxMonths).forEach(function (mo) {
         var sec = document.getElementById('qb-arc-' + mo.key);
         if (!sec) return;
         sec.setAttribute('data-arc-key', mo.key);
         io.observe(sec);
       });
+
+      /* 补漏：一批只抓 3 个，剩下的「附近」月份在页面不动时没有新 IO 事件，
+         永远不会被点亮。滚动（含惯性）时再催一次，等停下来抓下一批 */
+      window.addEventListener('scroll', function () {
+        if (Object.keys(near).length) schedulePump();
+      }, { passive: true });
     } else {
-      months.forEach(function (mo) { loadMonth(mo.key); });
+      /* 没有 IO 的老浏览器：退化成「上限内全量」，至少不会抓穿全站 */
+      months.slice(0, maxMonths).forEach(function (mo) { loadMonth(mo.key); });
     }
+
+    /* 页面要走：清队列 + 掐在飞的请求。读者已经离开，这些请求只占带宽。
+       bfcache 回来（pageshow.persisted）时重新武装，把被掐掉的那几格补上 */
+    window.addEventListener('pagehide', function () { queue.abort(); });
+    window.addEventListener('pageshow', function (e) {
+      if (!e.persisted) return;
+      queue.reset();
+      Object.keys(stuck).forEach(function (k) { delete stuck[k]; loadMonth(k); });
+    });
 
     /* 左栏索引在 buildArchiveShell 之后才追加，点击时先补数据再滚动 */
     renderArchiveIndex(panel, months, curKey, loadMonth);

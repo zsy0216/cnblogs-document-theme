@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.44 · 2026-11-26 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.45 · 2026-11-26 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -33,6 +33,9 @@ backToTop: true,
 pager: true,
 archive: true,
 archiveTtl: 24,
+archiveMode: 'lazy',
+archiveMaxMonths: 36,
+archiveConcurrency: 3,
 gate: true,
 code: {
 lineNumbers: true,
@@ -1673,7 +1676,7 @@ r: r ? +r[1] : 0
 return { key: mo.key, y: mo.y, m: mo.m, n: mo.n, url: mo.url, items: items };
 }
 var ARC_TTL = (CFG.archiveTtl || 24) * 3600 * 1000;
-var ARC_PREFIX = 'qb-arc-v3:';
+var ARC_PREFIX = 'qb-arc-v4:';
 function arcSiteKey() {
 return location.pathname.split('/p/')[0];
 }
@@ -1683,7 +1686,7 @@ return ARC_PREFIX + arcSiteKey() + ':' + key;
 function readArcCache(key, expect) {
 try {
 var c = JSON.parse(localStorage.getItem(arcCacheKey(key)) || 'null');
-if (!c || !c.t || Date.now() - c.t >= ARC_TTL || !c.d || !c.d.length) return null;
+if (!c || c.v !== 4 || !c.t || Date.now() - c.t >= ARC_TTL || !c.d || !c.d.length) return null;
 if (expect && c.n !== expect) return null;
 return c.d;
 } catch (e) { }
@@ -1692,22 +1695,28 @@ return null;
 function writeArcCache(key, items, expect) {
 if (!items || !items.length) return;
 if (expect && items.length < expect) return;
-try { localStorage.setItem(arcCacheKey(key), JSON.stringify({ t: Date.now(), n: items.length, d: items })); }
+try { localStorage.setItem(arcCacheKey(key), JSON.stringify({ v: 4, t: Date.now(), n: items.length, d: items })); }
 catch (e) { }
 }
 function clearArcCacheOld() {
 try {
 var site = arcSiteKey();
-var dead = ['qb-arc-v1:' + site, 'qb-arc-v2:' + site];
+var dead = ['qb-arc-v1:' + site, 'qb-arc-v2:' + site, 'qb-arc-v3:' + site];
 Object.keys(localStorage).forEach(function (k) {
-if (dead.indexOf(k) >= 0 || k.indexOf('qb-arc-v2:' + site + ':') === 0) localStorage.removeItem(k);
+if (dead.indexOf(k) >= 0) { localStorage.removeItem(k); return; }
+if (/^qb-arc-v[123]:/.test(k) && k.indexOf(':' + site + ':') > 0) localStorage.removeItem(k);
 });
 } catch (e) { }
 }
-function fetchArchiveMonth(mo) {
+function fetchArchiveMonth(mo, signal) {
 var hit = readArcCache(mo.key, mo.n);
 if (hit) return Promise.resolve(hit);
-return fetch(mo.url, { credentials: 'same-origin', cache: 'no-cache' }).then(function (r) {
+function once() {
+return fetch(mo.url, {
+credentials: 'same-origin',
+cache: 'no-cache',
+signal: signal
+}).then(function (r) {
 if (!r.ok) throw new Error('HTTP ' + r.status);
 return r.text();
 }).then(function (h) {
@@ -1716,21 +1725,45 @@ writeArcCache(mo.key, items, mo.n);
 return items;
 });
 }
+return once().catch(function (e) {
+if (e && e.name === 'AbortError') throw e;
+return once();
+});
+}
 function arcQueue(max) {
-var q = [], running = 0;
+var q = [], running = 0, ctl = null, dead = false;
+function sig() {
+if (!('AbortController' in window)) return undefined;
+if (!ctl) ctl = new AbortController();
+return ctl.signal;
+}
 function pump() {
-while (running < max && q.length) {
+while (!dead && running < max && q.length) {
 var job = q.shift();
 running += 1;
 var fin = function () { running -= 1; pump(); };
-Promise.resolve().then(job.fn).then(job.ok, job.bad).then(fin, fin);
+Promise.resolve().then(function () { return job.fn(sig()); })
+.then(job.ok, job.bad).then(fin, fin);
 }
 }
-return function (fn, ok, bad) { q.push({ fn: fn, ok: ok, bad: bad }); pump(); };
+return {
+push: function (fn, ok, bad) {
+if (dead) { if (bad) bad({ name: 'AbortError' }); return; }
+q.push({ fn: fn, ok: ok, bad: bad });
+pump();
+},
+abort: function () {
+dead = true;
+q.length = 0;
+if (ctl) { try { ctl.abort(); } catch (e) { } ctl = null; }
+},
+reset: function () { dead = false; ctl = null; },
+busy: function () { return running > 0 || q.length > 0; }
+};
 }
-function buildArchiveShell(box, months, curKey) {
+function buildArchiveShell(box, months, curKey, capAt) {
 var map = {}, lastY = 0;
-months.forEach(function (mo) {
+months.forEach(function (mo, i) {
 if (mo.y !== lastY) {
 lastY = mo.y;
 var yTotal = 0;
@@ -1739,6 +1772,13 @@ var yh = mk('div', 'qb-arc-yhd');
 yh.appendChild(mk('span', 'qb-arc-yname', String(mo.y)));
 yh.appendChild(mk('span', 'qb-arc-ytotal', yTotal + ' 篇'));
 box.appendChild(yh);
+}
+var capped = i >= capAt;
+if (capped && i === capAt) {
+var cap = mk('div', 'qb-arc-cap');
+cap.appendChild(mk('span', 'qb-arc-cap-t',
+'以下 ' + (months.length - capAt) + ' 个月未在页内展开（最多自动展开 ' + capAt + ' 个月）'));
+box.appendChild(cap);
 }
 var sec = mk('section', 'qb-arc-mo' + (mo.key === curKey ? ' qb-arc-cur' : ''));
 sec.id = 'qb-arc-' + mo.key;
@@ -1751,8 +1791,16 @@ hd.appendChild(mk('span', 'qb-arc-mcount', mo.n + ' 篇'));
 hd.appendChild(mk('span', 'qb-arc-mline'));
 sec.appendChild(hd);
 var ul = mk('ul', 'qb-arc-list');
+if (capped) {
+var jl = mk('li', 'qb-arc-tip');
+var ja = mk('a', 'qb-arc-jump', '打开该月 · ' + mo.n + ' 篇 ↗');
+ja.href = mo.url;
+jl.appendChild(ja);
+ul.appendChild(jl);
+} else {
 ul.style.minHeight = (mo.n * 30 + 6) + 'px';
 ul.appendChild(mk('li', 'qb-arc-tip qb-arc-pend', '· · ·'));
+}
 sec.appendChild(ul);
 box.appendChild(sec);
 map[mo.key] = ul;
@@ -1852,7 +1900,7 @@ if (site) document.title = '全部归档 - ' + site;
 }
 var ARC_WAITING = 0;
 function retryFullArchive(left) {
-if (!CFG.archive) return false;
+if (!CFG.archive || CFG.archiveMode === 'off') return false;
 if (!left || document.querySelector('.qb-archive')) return false;
 if (!/\/p\/archive\/\d{4}\/\d{1,2}/.test(location.pathname)) return false;
 if (readArchiveMonths().length < 2) return false;
@@ -1908,6 +1956,7 @@ return 'wait';
 }
 function buildFullArchive(left) {
 if (!/\/p\/archive\/\d{4}\/\d{1,2}/.test(location.pathname)) return false;
+if (!CFG.archive || CFG.archiveMode === 'off') return false;
 if (document.querySelector('.qb-archive')) return true;
 var entry = document.querySelector('#mainContent .entrylist');
 var months = readArchiveMonths();
@@ -1923,54 +1972,100 @@ var stalePanel = staleWait.closest ? staleWait.closest('.qb-panel') : null;
 }
 var panel = makePanel('全部归档', total + ' 篇');
 left.insertBefore(panel, left.firstChild);
+var maxMonths = parseInt(CFG.archiveMaxMonths, 10);
+if (!(maxMonths > 0)) maxMonths = 36;
+maxMonths = Math.min(maxMonths, months.length);
+var conc = parseInt(CFG.archiveConcurrency, 10);
+if (!(conc > 0)) conc = 3;
+conc = Math.min(conc, 6);
 var box = mk('div', 'qb-archive');
 var hd = mk('div', 'qb-arc-hd');
 hd.appendChild(mk('span', 'qb-arc-title', '全部归档'));
 hd.appendChild(mk('span', 'qb-arc-meta',
-total + ' 篇 · ' + months.length + ' 个月 · ' +
+total + ' 篇 · ' + months.length + ' 个月' +
+(maxMonths < months.length ? '（展开最近 ' + maxMonths + ' 个）' : '') + ' · ' +
 months[months.length - 1].key + ' → ' + months[0].key));
 box.appendChild(hd);
 var bodyBox = mk('div', 'qb-arc-body');
 box.appendChild(bodyBox);
 entry.parentNode.insertBefore(box, entry);
 entry.style.display = 'none';
-var map = buildArchiveShell(bodyBox, months, curKey);
-var byKey = {}, state = {};
-months.forEach(function (mo) { byKey[mo.key] = mo; });
-var enqueue = arcQueue(4);
+var map = buildArchiveShell(bodyBox, months, curKey, maxMonths);
+var byKey = {}, ord = {}, state = {};
+months.forEach(function (mo, i) {
+byKey[mo.key] = mo;
+ord[mo.key] = i;
+if (i >= maxMonths) state[mo.key] = 'cap';
+});
+var queue = arcQueue(conc);
+var stuck = {};
 function loadMonth(key) {
 var mo = byKey[key];
-if (!mo || state[key]) return;
+if (!mo || state[key]) return false;
 state[key] = 'load';
 var ul = map[key];
 if (ul) { ul.innerHTML = ''; ul.appendChild(mk('li', 'qb-arc-tip', '加载中…')); }
-enqueue(function () { return fetchArchiveMonth(mo); }, function (items) {
+queue.push(function (signal) { return fetchArchiveMonth(mo, signal); }, function (items) {
 state[key] = 'ok';
 fillArchiveMonth(ul, mo, items);
-}, function () {
+}, function (err) {
+if (err && err.name === 'AbortError') {
+delete state[key];
+stuck[key] = 1;
+if (ul) {
+ul.innerHTML = '';
+ul.style.minHeight = (mo.n * 30 + 6) + 'px';
+ul.appendChild(mk('li', 'qb-arc-tip qb-arc-pend', '· · ·'));
+}
+return;
+}
 delete state[key];
 fillArchiveMonth(ul, mo, null);
 });
+return true;
 }
-if ('IntersectionObserver' in window) {
+if (CFG.archiveMode === 'full') {
+months.slice(0, maxMonths).forEach(function (mo) { loadMonth(mo.key); });
+} else if ('IntersectionObserver' in window) {
+var near = {}, nearT = 0, BATCH = 3;
+function pumpNear() {
+nearT = 0;
+var keys = Object.keys(near).filter(function (k) { return !state[k]; });
+if (!keys.length) return;
+keys.sort(function (a, b) { return ord[a] - ord[b]; });
+keys.slice(0, BATCH).forEach(function (k) { delete near[k]; loadMonth(k); });
+}
+function schedulePump() {
+if (nearT) clearTimeout(nearT);
+nearT = setTimeout(pumpNear, 90);
+}
 var io = new IntersectionObserver(function (ents) {
 ents.forEach(function (en) {
-if (!en.isIntersecting) return;
 var k = en.target.getAttribute('data-arc-key');
 if (!k) return;
-io.unobserve(en.target);
-loadMonth(k);
+if (en.isIntersecting) near[k] = 1;
+else delete near[k];
 });
-}, { rootMargin: '600px 0px' });
-months.forEach(function (mo) {
+schedulePump();
+}, { rootMargin: '250px 0px' });
+months.slice(0, maxMonths).forEach(function (mo) {
 var sec = document.getElementById('qb-arc-' + mo.key);
 if (!sec) return;
 sec.setAttribute('data-arc-key', mo.key);
 io.observe(sec);
 });
+window.addEventListener('scroll', function () {
+if (Object.keys(near).length) schedulePump();
+}, { passive: true });
 } else {
-months.forEach(function (mo) { loadMonth(mo.key); });
+months.slice(0, maxMonths).forEach(function (mo) { loadMonth(mo.key); });
 }
+window.addEventListener('pagehide', function () { queue.abort(); });
+window.addEventListener('pageshow', function (e) {
+if (!e.persisted) return;
+queue.reset();
+Object.keys(stuck).forEach(function (k) { delete stuck[k]; loadMonth(k); });
+});
 renderArchiveIndex(panel, months, curKey, loadMonth);
 clearArcCacheOld();
 normalizeArchiveUrl(months);

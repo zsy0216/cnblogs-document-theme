@@ -1,6 +1,6 @@
 /* ============================================================
-   流苏主题 v7.44 · 2026-11-26
-   最近：首帧闸门改为模块级隔离：任一初始化模块报错不再卡住放行，CSS 兜底 2.5s→1.5s、JS 强制放行 1.5s→1.2s
+   流苏主题 v7.45 · 2026-11-26
+   最近：归档按月抓取加三道闸门：默认只抓视口附近、最多展开 36 个月、并发 3 且离开页面即取消（v7.45）
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
    ------------------------------------------------------------
@@ -1214,6 +1214,18 @@ html.qb-arc-page #mainContent .entrylist {
     border-bottom: 1px dotted var(--accent);
 }
 .qb-arc-jump:hover { color: var(--accent) !important; }
+
+/* 超出「最多自动展开」上限的分界线：下面那些月份只留入口，不抓取（v7.45） */
+.qb-arc-cap {
+    margin: 22px 0 4px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--line);
+}
+.qb-arc-cap-t {
+    font-size: 12px;
+    color: var(--meta);
+    letter-spacing: .01em;
+}
 
 /* 还没加载的月份：只占一行淡色点，滚到附近才发请求（见页脚脚本的 IntersectionObserver） */
 .qb-arc-pend {

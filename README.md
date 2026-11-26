@@ -289,6 +289,9 @@ window.LS_CONFIG = {
 | `pager` | `true` | 列表页分页整理（隐藏上方那份，只留下方一条） |
 | `archive` | `true` | 归档页聚合成全站时间线 |
 | `archiveTtl` | `24` | 归档单月缓存有效期（小时）；篇数一变仍会立即失效 |
+| `archiveMode` | `'lazy'` | `lazy` 只抓视口附近的月份 / `full` 进页面就把上限内的月份全部排队 / `off` 不建时间线（0 个归档请求，等价 `archive:false`） |
+| `archiveMaxMonths` | `36` | 最多自动展开多少个月；更早的只留月份头 +「打开该月」链接，永不发请求 |
+| `archiveConcurrency` | `3` | 归档同时在飞的请求数（上限 6）；页面离开时未完成的请求会被取消 |
 | `code` | `{ lineNumbers: true, copy: true }` | 代码块行号与复制按钮。`lineNumbers:false` 去行号（园方那套也一起收），`copy:false` 去按钮，`code:false` 整块不加工 |
 | `nav` | **按当前站点自动生成** | 顶栏。`{ brand, home, logo, mark, dark, links: [{ t, h, b, on }] }`，`links` 整体替换 |
 | `notice` | **博客园「公告」字段原文** | 公告。`{ show, title, html }`；`show:false` 不接管（卡片退回园方原生内容），`html:''`（默认）用后台公告字段 |
@@ -312,7 +315,7 @@ window.LS_CONFIG = {
 
 优先级：**内置默认值 < `LS_CONFIG` < 用户手动选择（仅暗色一项）**。`nav` 与 `notice` 支持逐项覆盖，只写想改的键即可。
 
-**每个键的开关前后对照图**（22 组，全部用当前源码在线上页面实拍）见[配置手册](docs/配置手册.md)。
+**每个键的开关前后对照图**（23 组，全部用当前源码在线上页面实拍）见[配置手册](docs/配置手册.md)。
 
 > **命名说明**：`LS` = 流苏（LiuSu）的拼音首字母。v6.29 及以前叫 `window.QB_CONFIG`，两个名字等价，
 > **同时写时 `LS_CONFIG` 优先**，老配置一个字都不用改。
