@@ -1,0 +1,262 @@
+<!-- 流苏主题 v7.39 · 页首 HTML（全托管 · 作者自用 · 钉版）
+     钉在 v7.39（提交 b4d070d），带 integrity：浏览器只应用 / 执行哈希对得上的字节，CDN 若给出不一致的内容会直接拒绝加载。
+     代价：本字段不会自己升级 —— 换版本要重贴「页首」与「页面定制 CSS 代码」两个字段。 -->
+
+<script>
+/* 归档页标记：见 CSS 里 html.qb-arc-page 一节 */
+if (/\/(?:p\/)?archive\/\d{4}\/\d{1,2}/.test(location.pathname)) {
+  document.documentElement.className += ' qb-arc-page';
+}
+</script>
+
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+<link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin />
+<link rel="icon" href="https://images.cnblogs.com/cnblogs_com/blogs/477677/galleries/1560097/t_261107101943_blog-icon.jpeg" />
+
+<!-- 顶栏整条在这里一次性落地，不「先放空壳、再回填」：
+     跨页视图过渡的快照取的是「新页首绘那一帧」，壳已解析、内容还没填的中间态
+     一旦被拍进去，就是一条空条 —— 那正是「切页时顶栏跟着跳一下」的来源。 -->
+
+<script>
+// 1) 配置层 —— 本字段里唯一需要改的就是下面这一块
+/* ===== 配置区：整个主题只有这一处要改，改完保存就生效 =====
+   ① 每个键都可以删。删光会按「当前站点」自动生成：首页 / 归档（当月）/ 分类 / 标签 / RSS，
+      品牌名取页面标题里的博客名，公告取后台「公告」字段原文。
+   ② 只写想改的键即可：nav、notice 逐项覆盖，links 整体替换。
+   ③ 字段速查
+      基础  accent 强调色 | dark 'auto'|'on'|'off' | backToTop | pager | archive | archiveTtl | gate
+      代码块 code { lineNumbers 行号, copy 复制按钮 }，写 code: false 整块关掉
+      顶栏  nav { brand 博客名, home 首页, logo 头像图, mark 十字标记, dark 暗色按钮,
+                  links [{ t 文字, h 地址, b 1=新窗口, on 1=强制高亮 }] }
+      公告  notice { show 是否显示, title 标题, html 正文（支持 HTML，留空则用后台公告字段） }
+      分类条 catbar { show 是否显示, mode 'auto'|'pick', list 分类名数组（顺序即显示顺序）,
+                      hide 想藏掉的分类名, count 是否带篇数, all 是否要「全部」, max 最多几个 }
+             不写 = 全自动（抓到几个分类就显示几个）；只想去掉个别分类用 hide；
+             只显示固定几个用 mode:'pick' + list，超出的自动补「更多 ›」指向分类页。
+   ④ 地址里的 {ym} 会展开成当前年月（归档必须带年月，根路径实测 404），不用每月手改。
+   ⑤ 换成自己的站：改 nav.home 与 links 里的域名即可。 */
+window.LS_CONFIG = {
+  /* 下面两项默认就够用，所以留成注释而不是写死值。
+     原因：本对象里的键会盖掉旧名 window.QB_CONFIG 的同名键 ——
+     写死 accent: '' 就等于把 QB_CONFIG 里设的强调色整个吞掉。
+     要用时去掉行首的两个斜杠即可。 */
+  // accent: '#3b82f6',
+  // code: { lineNumbers: false, copy: false },
+
+  /* 顶栏导航 */
+  nav: {
+    brand: 'Ep流苏',
+    home: 'https://www.cnblogs.com/zhangshuaiyin/',
+    logo: 'https://images.cnblogs.com/cnblogs_com/blogs/477677/galleries/1560097/t_261107102128_QQ%E5%9B%BE%E7%89%8720201122102348.jpg',
+    links: [
+      { t: '首页', h: 'https://www.cnblogs.com/zhangshuaiyin/' },
+      { t: '归档', h: 'https://www.cnblogs.com/zhangshuaiyin/p/archive/{ym}' },
+      { t: '分类', h: 'https://www.cnblogs.com/zhangshuaiyin/categories' },
+      { t: '标签', h: 'https://www.cnblogs.com/zhangshuaiyin/tag' },
+      { t: '留言', h: 'https://msg.cnblogs.com/send/Ep%E6%B5%81%E8%8B%8F' },
+      { t: 'GitHub', h: 'https://github.com/zsy0216', b: 1 },
+      { t: 'RSS', h: 'https://www.cnblogs.com/zhangshuaiyin/rss', b: 1 },
+      { t: '主页', h: 'https://home.cnblogs.com/u/zhangshuaiyin' },
+      { t: '管理', h: 'https://i.cnblogs.com/settings/', b: 1 }
+    ]
+  },
+
+  /* 公告（右栏第一张卡） */
+  notice: {
+    show: true,
+    title: '公告',
+    html: '<p>你好，我是 <b>EP流苏</b></p>'
+        + '<p>记录 Java 后端、中间件与工具排错的笔记。<br>多为实践中踩坑后的整理，欢迎交流</p>'
+        + '<p class="qb-notice-tip">文章均为个人实践总结，转载请注明出处</p>'
+        + '<p class="qb-notice-links">'
+        + '<a href="https://github.com/zsy0216" target="_blank" rel="noopener">GitHub</a>'
+        + '<a href="https://www.cnblogs.com/zhangshuaiyin/rss" target="_blank" rel="noopener">RSS</a>'
+        + '<a href="https://msg.cnblogs.com/send/Ep%E6%B5%81%E8%8B%8F">留言</a>'
+        + '</p>'
+  }
+
+  /* 列表页顶部的分类条：不写 = 全自动（站里有几个分类就显示几个，带篇数）。
+     想自己挑就放开下面这行 —— 顺序即显示顺序，hide 优先级最高，
+     max 超出的部分会自动补一个「更多 ›」指向分类页。 */
+  // catbar: { mode: 'pick', list: ['后端', '计算机网络', '英语'], hide: ['随笔'], max: 6 }
+};
+</script>
+
+<script>
+/* 2) 首帧暗色：把「手动选择 → 配置 → 系统偏好」的结论提前落到 <html> 上。
+     顶栏的白条是「页面定制 CSS 代码」字段里画的，那里只认 html.qb-dark，
+     等 document-theme.js 到达再判定的话，暗色用户会先看到一条白顶栏再变黑；
+     切页时这一下尤其刺眼（跨页过渡会把两页的顶栏叠在一起比）。
+     逻辑与 document-theme.js 的 darkPref() 完全一致，只是提前执行。 */
+(function () {
+  try {
+    var m = localStorage.getItem('qb-dark');
+    var c = window.LS_CONFIG && window.LS_CONFIG.dark;
+    var dark;
+    if (m === '1') dark = true;
+    else if (m === '0') dark = false;
+    else if (c === 'on') dark = true;
+    else if (c === 'off') dark = false;
+    else dark = !!(window.matchMedia &&
+                   window.matchMedia('(prefers-color-scheme: dark)').matches);
+    if (dark) document.documentElement.className += ' qb-dark';
+  } catch (e) {}
+})();
+</script>
+
+<div class="qb-nav" id="qb-nav" data-qb-pre="1"><div class="qb-nav-inner"><a class="qb-brand" href="https://www.cnblogs.com/zhangshuaiyin/"><span class="qb-logo"><img src="https://images.cnblogs.com/cnblogs_com/blogs/477677/galleries/1560097/t_261107102128_QQ%E5%9B%BE%E7%89%8720201122102348.jpg" alt="Ep流苏" width="30" height="30" /></span><span class="qb-brand-text">Ep流苏</span></a><nav class="qb-links"><a href="https://www.cnblogs.com/zhangshuaiyin/">首页</a><a href="https://www.cnblogs.com/zhangshuaiyin/p/archive/{ym}">归档</a><a href="https://www.cnblogs.com/zhangshuaiyin/categories">分类</a><a href="https://www.cnblogs.com/zhangshuaiyin/tag">标签</a><a href="https://msg.cnblogs.com/send/Ep%E6%B5%81%E8%8B%8F">留言</a><a href="https://github.com/zsy0216" target="_blank" rel="noopener">GitHub</a><a href="https://www.cnblogs.com/zhangshuaiyin/rss" target="_blank" rel="noopener">RSS</a><a href="https://home.cnblogs.com/u/zhangshuaiyin">主页</a><a href="https://i.cnblogs.com/settings/" target="_blank" rel="noopener">管理</a></nav><div class="qb-actions"><div class="qb-theme"><button type="button" class="qb-theme-btn" id="qb-theme-toggle" title="主题色" aria-label="切换主题色" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.4c3.5 3.7 6.1 6.7 6.1 9.9a6.1 6.1 0 0 1-12.2 0c0-3.2 2.6-6.2 6.1-9.9z"/><path d="M9.3 13.4a2.7 2.7 0 0 0 2.7 2.7" stroke-linecap="round"/></svg></button></div><a class="qb-dark-btn" id="qb-dark-toggle" href="javascript:void(0)" title="切换暗色模式" rel="nofollow noopener"><i id="qb-dark-icon">🌙</i></a></div></div></div>
+
+<script>
+(function () {
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  var d = new Date(), ym = d.getFullYear() + '/' + (d.getMonth() + 1);
+  var RESERVED = { p: 1, categories: 1, tag: 1, rss: 1, archive: 1, admin: 1, sitemap: 1 };
+  var seg = String(location.pathname || '/').split('/').filter(Boolean);
+  var APP = (seg.length && !RESERVED[String(seg[0]).toLowerCase()]) ? seg[0] : '';
+  var HOME = location.origin + '/' + (APP ? APP + '/' : '');
+  var MAP = {
+    home: HOME,
+    archive: HOME + 'p/archive/' + ym,
+    categories: HOME + 'categories',
+    tag: HOME + 'tag',
+    rss: HOME + 'rss'
+  };
+  /* 与 document-theme.js 的 resolveHref 同一口径：{ym} 不补零 */
+  function href(h) {
+    return String(h == null ? '' : h).replace(/\{(ym|y|m)\}/g, function (_, k) {
+      if (k === 'y') return String(d.getFullYear());
+      if (k === 'm') return String(d.getMonth() + 1);
+      return d.getFullYear() + '/' + (d.getMonth() + 1);
+    });
+  }
+
+  /* 通用版的站内链接在 HTML 里是占位，这里换成当前站的绝对地址 */
+  var as = document.querySelectorAll('a[data-qb-href]');
+  for (var i = 0; i < as.length; i++) {
+    var h = MAP[as[i].getAttribute('data-qb-href')];
+    if (h) as[i].setAttribute('href', h);
+  }
+  /* 作者版：归档地址里留着 {ym} */
+  var bs = document.querySelectorAll('.qb-nav a[href*="{ym}"]');
+  for (var j = 0; j < bs.length; j++) {
+    bs[j].setAttribute('href', bs[j].getAttribute('href').replace('{ym}', ym));
+  }
+
+  var n = (window.LS_CONFIG || window.QB_CONFIG || {}).nav || {};
+
+  /* 配置里给了 nav.links 就按它重建菜单。静态 HTML 只能写默认那几条（构建时
+     不知道别人配了什么），不在这里对齐的话，脚本到达时会看到菜单整体换一套。 */
+  if (n.links instanceof Array) {
+    var box = document.querySelector('.qb-nav .qb-links');
+    if (box) {
+      var buf = '';
+      for (var k = 0; k < n.links.length; k++) {
+        var it = n.links[k];
+        if (!it) continue;
+        var txt = it.t || it.text;
+        if (!txt) continue;
+        buf += '<a' + (it.on ? ' class="on"' : '') + ' href="' + esc(href(it.h || it.href || '#')) + '"'
+             + ((it.b || it.blank) ? ' target="_blank" rel="noopener"' : '') + '>' + esc(txt) + '</a>';
+      }
+      box.innerHTML = buf;
+    }
+  }
+
+  var bt = document.querySelector('.qb-brand-text[data-qb-brand]');
+  if (bt) {
+    /* 通用版品牌名留空（构建时不知道是谁的站），用标题里的博客名补；
+       标题也取不到就退回路径里的账号段，至少不留一条空字。 */
+    if (!bt.textContent) {
+      var p = String(document.title || '').split(' - ').map(function (s) { return s.trim(); });
+      while (p.length && /^博客园$/.test(p[p.length - 1])) p.pop();
+      bt.textContent = p.length ? p[p.length - 1] : (APP ? decodeURIComponent(APP) : '');
+    }
+    /* 配置里写了 nav.brand 而静态 HTML 是空的，同样在这里对齐 */
+    if (n.brand && bt.textContent !== n.brand) bt.textContent = n.brand;
+  }
+
+  /* 静态 HTML 里是默认的十字标记；配置给了头像就换成头像，免得首帧闪一下。
+     最终形态由 document-theme.js 的 renderNav() 重建，这里只让首帧与配置一致。 */
+  if (n.logo) {
+    var lg = document.querySelector('.qb-nav .qb-logo');
+    if (lg && !lg.querySelector('img')) {
+      lg.innerHTML = '<img src="' + String(n.logo).replace(/"/g, '&quot;')
+                   + '" alt="" width="30" height="30">';
+      lg.removeAttribute('aria-hidden');
+    }
+  }
+  if (n.dark === false) {
+    var dk = document.getElementById('qb-dark-toggle');
+    if (dk && dk.parentNode) dk.parentNode.removeChild(dk);
+  }
+  if (n.mark === false && !n.logo) {
+    var mk = document.querySelector('.qb-nav .qb-logo[aria-hidden]');
+    if (mk && mk.parentNode) mk.parentNode.removeChild(mk);
+  }
+
+  if (document.documentElement.classList.contains('qb-dark')) {
+    var ic = document.getElementById('qb-dark-icon');
+    if (ic) ic.textContent = '☀️';
+  }
+})();
+</script>
+
+<!-- 4) 样式与脚本：钉在 v7.39（提交 b4d070d）。
+     两个地址都是不可变引用，所以不需要「到小时」的缓存键；带 integrity，浏览器只应用 /
+     执行哈希对得上的字节。行为上的代价写在这里，免得装完才发现：
+       · 换版本要重贴「页首」与「页面定制 CSS 代码」两个字段（跟随版不用）；
+       · CDN 若给出不一致的字节（被投毒、被替换、被中间层改写），资源会被拒绝执行，
+         页面白 2.5 秒后原样出现 —— 这是「宁可不显示，也不跑别人改过的代码」。 -->
+<script>
+/* 主源失败（含哈希不符）→ 换 fastly，同一版本、同一哈希，内容不一致照样不执行。
+   函数定义必须在 <link> 之前，静态标签的 onerror 才调得到。 */
+window.__qbCssDead = 0;
+window.__qbCssFail = function () {
+  if (window.__qbCssDead) { window.__qbCssDead = 2; return; }
+  window.__qbCssDead = 1;
+  var n = document.createElement('link');
+  n.rel = 'stylesheet';
+  n.integrity = 'sha384-delEyPexxakwfZ5Bas8fRBP1ktfeDeQdXNlYNYgTlLfTmbdVt0+6JFt+9z6a5Oxm';
+  n.crossOrigin = 'anonymous';
+  n.href = 'https://fastly.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@b4d070d801f6d41403dd63b114b1bf1b5766be79/css/theme-v7.min.css';
+  n.onerror = function () { window.__qbCssDead = 2; };
+  (document.head || document.documentElement).appendChild(n);
+};
+</script>
+<link rel="stylesheet" id="qb-theme-css"
+      href="https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@b4d070d801f6d41403dd63b114b1bf1b5766be79/css/theme-v7.min.css"
+      integrity="sha384-delEyPexxakwfZ5Bas8fRBP1ktfeDeQdXNlYNYgTlLfTmbdVt0+6JFt+9z6a5Oxm" crossorigin="anonymous"
+      onerror="window.__qbCssFail()" />
+<script>
+(function () {
+  var head = document.head || document.documentElement;
+  var KEY = 'qb-src-fail', TTL = 3600000;
+
+  function recentlyFailed() {
+    try {
+      var t = +localStorage.getItem(KEY) || 0;
+      return t > 0 && Date.now() - t < TTL;
+    } catch (e) { return false; }
+  }
+
+  function load(url, retry) {
+    var s = document.createElement('script');
+    s.integrity = 'sha384-EgPp7mIWxeHuBwQuICzM49mZB+a3PaGZ+45+FxuqVFzgKZjT5TzMkXcHt4/WezeM';
+    s.crossOrigin = 'anonymous';
+    s.src = url;
+    /* 备源这一跳不挂 onerror —— 两个源都挂时会把彼此再触发一遍，无限往 head 里加标签 */
+    if (retry) s.onerror = function () {
+      try { localStorage.setItem(KEY, Date.now()); } catch (e) {}
+      load('https://fastly.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@b4d070d801f6d41403dd63b114b1bf1b5766be79/dist/document-theme.js', false);
+    };
+    head.appendChild(s);
+  }
+
+  if (recentlyFailed()) load('https://fastly.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@b4d070d801f6d41403dd63b114b1bf1b5766be79/dist/document-theme.js', false);
+  else load('https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@b4d070d801f6d41403dd63b114b1bf1b5766be79/dist/document-theme.js', true);
+})();
+</script>

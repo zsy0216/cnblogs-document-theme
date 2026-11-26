@@ -57,6 +57,8 @@
 样式和脚本都由页首自己从 GitHub 仓库加载（jsDelivr 镜像，跟随 `@master`）—— **不用你传、不用你改任何地址、也不用等作者打 tag**。
 CSS 字段里那 3 KB 只放「必须早于首绘」的三段（顶栏骨架、首帧闸门、跨页过渡），不含样式本身；所以以后作者改配色、改布局、发新版，**你的字段一个字都不用动**。
 
+> 代价是版本控制权在作者这边（内容随时可能变、没有完整性校验）。想冻结版本、防远端换内容，两个字段改贴 `dist/paste/pin/` 里那两份，见[「钉版」](#跟随-master-的风险和钉版)。
+
 ### 具体怎么贴
 
 > 动手前先做一件事：**页脚 HTML 代码 + 公告**两个字段 `Ctrl+A` → `Delete` → 保存。
@@ -111,12 +113,76 @@ CSS 字段里那 3 KB 只放「必须早于首绘」的三段（顶栏骨架、�
 
 有没有新版看 [CHANGELOG](CHANGELOG.md) 或仓库的 Releases。
 
+### 跟随 `@master` 的风险，和「钉版」
+
+上面那套叫**跟随版**：`@master`，我 push 你就更新，两个字段永远不用再动。换来的是省事，代价是**版本控制权不在你手里**。四条风险，按严重程度排：
+
+| 风险 | 具体会怎样 |
+|:---|:---|
+| **内容随时可变** | `@master` 是分支引用，push 即发布。我误提交、`force-push` 重写历史、仓库被转手，那一刻所有读者的站跑的都是新内容 —— 没有灰度、没有回滚窗口，也不需要谁同意 |
+| **没有完整性校验** | HTTPS 只保护链路，不保护内容。仓库或 CDN 上那份文件被换成别的东西，浏览器照样执行、照样渲染。这不是假想：镜像投毒、CDN 劫持、账号被盗都属这一类 |
+| **版本漂移** | 你的站跟着我变。文档截图、文章里写的「当前 v7.42」和你实际在跑的可能不是同一版；出问题时「装的是哪版」这个信息是缺的 |
+| **不是所有人同时换** | 浏览器对 jsDelivr 的缓存是 7 天。我用「到小时」的 URL 参数把窗口压到 1 小时，但压不到 0 —— 同一时刻不同读者可能跑着两三个版本 |
+
+不想承担这些，就用**钉版**：两个文件钉在一个不可变引用上，并给出 sha384，浏览器只执行哈希对得上的字节。
+
+```bash
+python _dev-tools/gen-deploy.py --pin <tag 或提交 SHA>   # 重钉一份，写入 _dev-tools/pin.json
+python _dev-tools/gen-deploy.py                          # 之后照常生成，钉版按记录原样重建
+```
+
+产物在 `dist/paste/pin/`（仓库里已有一份，钉在 v7.39，可直接用）：
+
+| 文件 | 贴到 |
+|:---|:---|
+| `pin/样式.min.css` | 页面定制 CSS 代码 —— **换成这份**，不是外面那份 |
+| `pin/页首.html` | 页首 HTML 代码（通用版） |
+| `pin/页首-我的站.html` | 同上，作者自用那份 |
+
+页首里长这样（节选）：
+
+```html
+<link rel="stylesheet" id="qb-theme-css"
+      href="https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@b4d070d8…/css/theme-v7.min.css"
+      integrity="sha384-delEyPexxakwfZ5Bas8fRBP1ktfeDeQdXNlYNYgTlLfTmbdVt0+6JFt+9z6a5Oxm"
+      crossorigin="anonymous" onerror="window.__qbCssFail()" />
+```
+
+三个细节，少一个就不生效：
+
+- **`integrity` 必须配 `crossorigin="anonymous"`**：SRI 只在 CORS 请求上校验，缺 `crossorigin` 时浏览器直接忽略 `integrity`，看起来「加了等于没加」；
+- **引用必须不可变**：tag 或提交 SHA。分支名（`@master`）不行 —— 内容会变，哈希必然对不上，等于自废；
+- **地址里不带 `?d=` 缓存参数**：不可变引用不需要打散缓存，这也是钉版顺带的收益。
+
+**钉 tag 还是钉提交？** 本仓库从 v7.36 起只在大版本打 tag，所以常用的是提交 SHA —— 同样不可变，且不需要打 tag。想用可读的 `@v7.39`，前提是那个 tag 真的 push 到 GitHub 了，否则 jsDelivr 404。`--pin` 会先联网核对「本地算的哈希 vs CDN 送出的字节」，对不上直接报错，不会给你一份装上去就白屏的页首。
+
+哈希怎么来的：对 CDN 实际送出的**字节**算 sha384（base64）。`cdn` / `fastly` / 仓库原文三处实测完全一致（jsDelivr 对 `gh` 是原样吐文件，不压缩、不重写），所以离线也能算准；`--pin` 每次仍会联网复核。想自己验：
+
+```bash
+curl -s "<页首里那个 URL>" | openssl dgst -sha384 -binary | openssl base64 -A
+```
+
+两种形态对比：
+
+| | 跟随版（默认） | 钉版 |
+|:---|:---|:---|
+| 升级 | 什么都不用做，push 即生效 | **要重贴两个字段** |
+| 内容可变性 | 随时会变 | 不可变（SHA 指向哪版就是哪版） |
+| 被换内容时 | 照跑 | 浏览器拒绝加载，退回「博客园原生 + 字段里那条静态顶栏」 |
+| 缓存参数 | `?d=<年月日时>` | 不需要 |
+| 适合 | 想一直拿最新、不在意版本漂移 | 对外站点、交付给别人、出事要能复现 |
+
+代价说清楚：钉版**不会自己升级** —— 我修了 bug 你也收不到，得重跑一次 `--pin` 再重贴。另外，一旦 CDN 给出的字节与哈希不符，页面会退回原生样式而不是坏在半截：宁可显示不出主题，也不执行来路不明的内容。
+
+
 ### 想自己控制版本（进阶）
 
 上面那套用的还是我的仓库。要改源码、或不想依赖别人的仓库：
 
 1. fork（或 clone）仓库，改完 push 就行 —— 页首取的是 `@master`，push 即发布；想冻结在某一版，
-   把地址里的 `@master` 换成 tag 名（这时才需要 `git tag vX.Y && git push origin vX.Y`）；
+   把地址里的 `@master` 换成 tag 名（这时才需要 `git tag vX.Y && git push origin vX.Y`）。
+   **换引用时一定要同时加 `integrity` + `crossorigin`**，否则只是换了个地址，内容照样能被替换 ——
+   这一步不用手写：`python _dev-tools/gen-deploy.py --pin vX.Y` 会把两个哈希算好填进去。
 2. 把页首里 `var MIRROR` / `var FALLBACK` / `var CSS_M` / `var CSS_F` 四行的地址换成你的账号
    （前两个是 js，后两个是样式；`CSS_F` 只在主源失败时用）；
 3. 也可以把 `dist/document-theme.js` 传到自己博客的「文件」，让 `FALLBACK` 指向
@@ -145,6 +211,9 @@ CSS 字段里那 3 KB 只放「必须早于首绘」的三段（顶栏骨架、�
 | `fastly.jsdelivr.net` | 1 处（备源） |
 | `document-theme.js` | 2 处（主源 + 备源各一处） |
 | `qb-right` | **0 处**（有的话说明页脚旧脚本没清干净） |
+| `integrity="sha384-` | 钉版 2 处（样式 + 脚本），跟随版 0 处 |
+| `@master` | 跟随版 1 处以上；**钉版 0 处** |
+| 40 位十六进制 | 钉版只有 1 个引用（`@b4d070d8…` 这种），跟随版没有 |
 
 页面上看：左栏有内容、右栏有公告和搜索/积分/排行榜、顶栏 59px、页脚末行有 `Theme powered by cnblogs-document-theme`。
 逐项验收清单与排错表见[安装-详解](docs/安装-详解.md)。

@@ -34,3 +34,6 @@ preview/ref-*.png
 _tmp_*
 _tmp/
 !_dev-tools/shot-config.js
+
+# 钉版快照清单（记录被钉的不可变引用与 sha384），生成脚本要用，必须入库
+!_dev-tools/pin.json

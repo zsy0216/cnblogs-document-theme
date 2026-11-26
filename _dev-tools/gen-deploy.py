@@ -5,6 +5,8 @@
     python _dev-tools/gen-deploy.py                 输出到 dist/paste（随仓库分发）
     python _dev-tools/gen-deploy.py --out D:/x      指定输出目录
     python _dev-tools/gen-deploy.py --check         只比对，不写盘
+    python _dev-tools/gen-deploy.py --pin <ref>     钉版：按 tag/提交重算 sha384，写入 pin.json
+    python _dev-tools/gen-deploy.py --no-pin        不生成钉版（默认 pin.json 在就一并生成）
 
 产物（全托管 = 后台只填 CSS 与页首两个字段，页脚与公告保持空白；**不需要上传任何文件**）
     落点遵循一条规矩（作者 2026-11-18）：**paste 目录只放要粘贴的文件**，别的一律挪开。
@@ -14,6 +16,8 @@
                                     js 从 jsDelivr 取，主源 cdn、备源 fastly，都跟随 @master。
     dist/paste/页首-我的站.html    = 同一套模板，但配置是作者本站的（品牌 / 头像 / 公告 / 菜单）。
                                     只有作者自己贴这一份。
+    dist/paste/pin/              = 钉版那一套（样式 + 两份页首）：引用不可变 + SRI，
+                                    按 _dev-tools/pin.json 记录重建；--pin <ref> 重新钉一份。
     dist/readable/样式-字段可读版.css = 同内容带注释，只用来读，不往后台贴。
     dist/fallback/样式-内联备份.css   = CDN 全挂或退回内联形态时贴的全量样式（54 KB）。
     页脚、公告两个字段留空即可，不再生成占位文件。
@@ -682,46 +686,8 @@ window.LS_CONFIG = {
 };'''
 
 
-HEAD_TOP = '''<!-- 流苏主题 __VER__ · 页首 HTML（__HDR__）
-     __NOTE__ -->
-
-__ARC__
-__HEADLINKS__
-
-<!-- 顶栏整条在这里一次性落地，不「先放空壳、再回填」：
-     跨页视图过渡的快照取的是「新页首绘那一帧」，壳已解析、内容还没填的中间态
-     一旦被拍进去，就是一条空条 —— 那正是「切页时顶栏跟着跳一下」的来源。 -->
-
-<script>
-// 1) 配置层 —— 本字段里唯一需要改的就是下面这一块
-__CFG__
-</script>
-
-<script>
-/* 2) 首帧暗色：把「手动选择 → 配置 → 系统偏好」的结论提前落到 <html> 上。
-     顶栏的白条是「页面定制 CSS 代码」字段里画的，那里只认 html.qb-dark，
-     等 document-theme.js 到达再判定的话，暗色用户会先看到一条白顶栏再变黑；
-     切页时这一下尤其刺眼（跨页过渡会把两页的顶栏叠在一起比）。
-     逻辑与 document-theme.js 的 darkPref() 完全一致，只是提前执行。 */
-(function () {
-  try {
-    var m = localStorage.getItem('qb-dark');
-    var c = window.LS_CONFIG && window.LS_CONFIG.dark;
-    var dark;
-    if (m === '1') dark = true;
-    else if (m === '0') dark = false;
-    else if (c === 'on') dark = true;
-    else if (c === 'off') dark = false;
-    else dark = !!(window.matchMedia &&
-                   window.matchMedia('(prefers-color-scheme: dark)').matches);
-    if (dark) document.documentElement.className += ' qb-dark';
-  } catch (e) {}
-})();
-</script>
-
-__NAVBLOCK__
-
-<!-- 4) 样式与脚本：标签就是页首的原生写法，地址在这里补「到小时」的缓存键。
+# 跟随版（@master）的加载段：URL 里拼「到小时」的缓存键。
+LOADER_FOLLOW = '''<!-- 4) 样式与脚本：标签就是页首的原生写法，地址在这里补「到小时」的缓存键。
      jsDelivr 给文件的缓存是浏览器 7 天 / 边缘 12 小时，换 URL 是唯一能让浏览器重新
      取的可靠手段。按天拼过一次，一天里发第二版时浏览器仍吃旧 CSS（同一个 key、7 天
      不过期），表现为「样式改了但页面没变」—— 所以细到小时，发版最迟 1 小时生效，
@@ -786,6 +752,115 @@ __NAVBLOCK__
 })();
 </script>
 '''
+
+
+# 钉版（pin）的加载段：地址指向一个**不可变引用**（提交 SHA 或 tag），带 SRI。
+#
+# 为什么钉版与跟随版的加载段必须分开写：
+#   · 跟随版（@master）要拼「到小时」的缓存键，否则浏览器 7 天不换；钉版相反 —— 引用不可变，
+#     URL 一个字符都不该变，变了反而丢掉缓存收益；
+#   · 钉版必须带 integrity + crossorigin：SRI 只在 CORS 请求上校验，缺 crossorigin 时
+#     integrity 会被忽略（Chrome 会直接拒绝跨域带 integrity 的请求）；
+#   · <link> 的 onerror 只能用元素的 onerror 属性写 —— 静态标签在后面的脚本执行之前就
+#     可能失败，事后挂 handler 会漏。所以函数定义放在 <link> 之前。
+LOADER_PIN = '''<!-- 4) 样式与脚本：钉在 __PIN_LABEL__（提交 __PIN_SHA__）。
+     两个地址都是不可变引用，所以不需要「到小时」的缓存键；带 integrity，浏览器只应用 /
+     执行哈希对得上的字节。行为上的代价写在这里，免得装完才发现：
+       · 换版本要重贴「页首」与「页面定制 CSS 代码」两个字段（跟随版不用）；
+       · CDN 若给出不一致的字节（被投毒、被替换、被中间层改写），资源会被拒绝执行，
+         页面白 2.5 秒后原样出现 —— 这是「宁可不显示，也不跑别人改过的代码」。 -->
+<script>
+/* 主源失败（含哈希不符）→ 换 fastly，同一版本、同一哈希，内容不一致照样不执行。
+   函数定义必须在 <link> 之前，静态标签的 onerror 才调得到。 */
+window.__qbCssDead = 0;
+window.__qbCssFail = function () {
+  if (window.__qbCssDead) { window.__qbCssDead = 2; return; }
+  window.__qbCssDead = 1;
+  var n = document.createElement('link');
+  n.rel = 'stylesheet';
+  n.integrity = '__PIN_CSS_SRI__';
+  n.crossOrigin = 'anonymous';
+  n.href = '__PIN_CSS_FALLBACK__';
+  n.onerror = function () { window.__qbCssDead = 2; };
+  (document.head || document.documentElement).appendChild(n);
+};
+</script>
+<link rel="stylesheet" id="qb-theme-css"
+      href="__PIN_CSS__"
+      integrity="__PIN_CSS_SRI__" crossorigin="anonymous"
+      onerror="window.__qbCssFail()" />
+<script>
+(function () {
+  var head = document.head || document.documentElement;
+  var KEY = 'qb-src-fail', TTL = 3600000;
+
+  function recentlyFailed() {
+    try {
+      var t = +localStorage.getItem(KEY) || 0;
+      return t > 0 && Date.now() - t < TTL;
+    } catch (e) { return false; }
+  }
+
+  function load(url, retry) {
+    var s = document.createElement('script');
+    s.integrity = '__PIN_JS_SRI__';
+    s.crossOrigin = 'anonymous';
+    s.src = url;
+    /* 备源这一跳不挂 onerror —— 两个源都挂时会把彼此再触发一遍，无限往 head 里加标签 */
+    if (retry) s.onerror = function () {
+      try { localStorage.setItem(KEY, Date.now()); } catch (e) {}
+      load('__PIN_JS_FALLBACK__', false);
+    };
+    head.appendChild(s);
+  }
+
+  if (recentlyFailed()) load('__PIN_JS_FALLBACK__', false);
+  else load('__PIN_JS__', true);
+})();
+</script>
+'''
+
+
+HEAD_TOP = '''<!-- 流苏主题 __VER__ · 页首 HTML（__HDR__）
+     __NOTE__ -->
+
+__ARC__
+__HEADLINKS__
+
+<!-- 顶栏整条在这里一次性落地，不「先放空壳、再回填」：
+     跨页视图过渡的快照取的是「新页首绘那一帧」，壳已解析、内容还没填的中间态
+     一旦被拍进去，就是一条空条 —— 那正是「切页时顶栏跟着跳一下」的来源。 -->
+
+<script>
+// 1) 配置层 —— 本字段里唯一需要改的就是下面这一块
+__CFG__
+</script>
+
+<script>
+/* 2) 首帧暗色：把「手动选择 → 配置 → 系统偏好」的结论提前落到 <html> 上。
+     顶栏的白条是「页面定制 CSS 代码」字段里画的，那里只认 html.qb-dark，
+     等 document-theme.js 到达再判定的话，暗色用户会先看到一条白顶栏再变黑；
+     切页时这一下尤其刺眼（跨页过渡会把两页的顶栏叠在一起比）。
+     逻辑与 document-theme.js 的 darkPref() 完全一致，只是提前执行。 */
+(function () {
+  try {
+    var m = localStorage.getItem('qb-dark');
+    var c = window.LS_CONFIG && window.LS_CONFIG.dark;
+    var dark;
+    if (m === '1') dark = true;
+    else if (m === '0') dark = false;
+    else if (c === 'on') dark = true;
+    else if (c === 'off') dark = false;
+    else dark = !!(window.matchMedia &&
+                   window.matchMedia('(prefers-color-scheme: dark)').matches);
+    if (dark) document.documentElement.className += ' qb-dark';
+  } catch (e) {}
+})();
+</script>
+
+__NAVBLOCK__
+
+__LOADER__'''
 
 # 全托管形态下「页脚」「公告」两个字段保持空白，曾生成过占位注释文件，
 # 现已取消 —— 说明写进 README 与安装文档，仓库里不再放两份纯注释的产物。
@@ -876,12 +951,140 @@ def read(path):
         return f.read()
 
 
+# ---------- 钉版（pin）：不可变引用 + SRI ----------
+#
+# 为什么要有这一套：跟随 @master 意味着「别人 push 什么，你的站就跑什么」，而且没有完整性
+# 校验。钉版把三个文件钉在一个**不可变引用**上，并给出 sha384 —— 浏览器只应用哈希对得上的
+# 字节。两件事必须一起做：只钉引用不加 integrity，CDN 换内容照样照单全收；只加 integrity
+# 不钉引用，URL 每天变（缓存键），哈希也必须每天重算，没法写死在字段里。
+#
+# 引用的选择：
+#   · tag 可读（@v7.39），但 tag 能被人移动/删除，且本项目「只在大版本打 tag」，手里常常
+#     没有现成的 tag；
+#   · 提交 SHA 不可变、且 push 过就在，jsDelivr 直接支持 @<sha>。所以默认钉 SHA，
+#     想用可读 tag 就 --pin v7.39（前提：那个 tag 真的 push 到 GitHub 了，否则 CDN 404）。
+#
+# 哈希从哪来：本地 git 里的 blob 字节。jsDelivr 对 gh 是**原样吐文件**（不压缩、不重写），
+# 实测 cdn / fastly / git 三处的 sha384 完全一致（v7.39 那份 CSS 与 JS 都验过），所以离线
+# 也能算准；--pin 时仍会联网比一次，对不上就报错 —— 宁可构建失败，也不写一个假哈希进字段。
+PIN_FILE = os.path.join(ROOT, '_dev-tools', 'pin.json')
+PIN_SUBDIR = 'pin'
+CDN_GH = 'https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme'
+PIN_FILES = {
+    'css': 'css/theme-v7.min.css',
+    'js': 'dist/document-theme.js',
+    'field': 'dist/paste/样式.min.css',
+}
+
+
+def git_blob(ref, path):
+    """取某个提交里那个文件的**原始字节**（cat-file 不过 smudge 过滤器、不换行转换）。"""
+    import subprocess
+    try:
+        return subprocess.check_output(['git', 'cat-file', 'blob', '%s:%s' % (ref, path)],
+                                       cwd=ROOT, stderr=subprocess.PIPE)
+    except subprocess.CalledProcessError as e:
+        sys.exit('✗ %s 里没有 %s：%s' % (ref, path, e.stderr.decode('utf-8', 'replace').strip()))
+
+
+def resolve_ref(ref):
+    import subprocess
+    try:
+        return subprocess.check_output(['git', 'rev-parse', '--verify', '%s^{commit}' % ref],
+                                       cwd=ROOT, stderr=subprocess.PIPE).decode().strip()
+    except subprocess.CalledProcessError:
+        sys.exit('✗ git 里找不到 %s。钉 tag 时先确认它真的 push 到 GitHub 了'
+                 '（jsDelivr 只认远端引用）；也可以直接钉提交：--pin <sha>' % ref)
+
+
+def sri384(data):
+    import base64
+    import hashlib
+    return 'sha384-' + base64.b64encode(hashlib.sha384(data).digest()).decode()
+
+
+def fetch_cdn(url):
+    """联网取一次真实字节，用来验证「本地算出的哈希 == CDN 送出的字节」。"""
+    import urllib.request
+    req = urllib.request.Request(url, headers={'User-Agent': 'gen-deploy/pin-check'})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return r.read()
+
+
+def make_pin(ref_input, verify=True):
+    """把 ref_input（tag / sha / 分支名）解析成一条钉版记录，并（默认）联网核对哈希。"""
+    full = resolve_ref(ref_input)
+    data = {}
+    for key, path in PIN_FILES.items():
+        data[key] = git_blob(full, path)
+    label_match = TOKEN.search(data['css'].decode('utf-8', 'replace'))
+    label = label_match.group(1) if label_match else ref_input
+    pin = {
+        'ref': full,
+        'label': label,
+        'asked': ref_input,
+        'files': {k: {'sha384': sri384(v), 'bytes': len(v)} for k, v in data.items()},
+        'created': __import__('datetime').date.today().strftime('%Y-%m-%d'),
+    }
+    if verify:
+        for key, path in (('css', PIN_FILES['css']), ('js', PIN_FILES['js'])):
+            url = '%s@%s/%s' % (CDN_GH, full, path)
+            try:
+                remote = fetch_cdn(url)
+            except Exception as e:                                   # noqa: BLE001
+                print('! 联网核对跳过（%s）：%s' % (key, e))
+                continue
+            local_sri, remote_sri = sri384(data[key]), sri384(remote)
+            if local_sri != remote_sri:
+                sys.exit('✗ %s 的哈希与 CDN 送出的字节不一致\n  本地 %s (%d B)\n  远端 %s (%d B)\n'
+                         '  URL: %s' % (key, local_sri, len(data[key]), remote_sri, len(remote), url))
+            print('✓ %s 与 CDN 字节一致 %s (%d B)' % (key, local_sri, len(remote)))
+    return pin
+
+
+def load_pin():
+    import json
+    if not os.path.exists(PIN_FILE):
+        return None
+    with io.open(PIN_FILE, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def save_pin(pin):
+    import json
+    with io.open(PIN_FILE, 'w', encoding='utf-8', newline='') as f:
+        f.write(json.dumps(pin, indent=2, ensure_ascii=False) + '\n')
+
+
+def pin_urls(pin):
+    ref = pin['ref']
+    out = {}
+    for host in ('cdn', 'fastly'):
+        base = '%s@%s/' % (CDN_GH.replace('//cdn.', '//%s.' % host), ref)
+        out[host] = {k: base + PIN_FILES[k] for k in ('css', 'js')}
+    return out
+
+
 def write(path, text):
     with io.open(path, 'w', encoding='utf-8', newline='') as f:
         f.write(text)
 
 
-def build(ver, mode='hosted'):
+def pin_loader(pin):
+    """把钉版的引用 / 哈希填进 LOADER_PIN。"""
+    u = pin_urls(pin)
+    f = pin['files']
+    return (LOADER_PIN.replace('__PIN_LABEL__', pin['label'])
+                      .replace('__PIN_SHA__', pin['ref'][:7])
+                      .replace('__PIN_CSS__', u['cdn']['css'])
+                      .replace('__PIN_CSS_FALLBACK__', u['fastly']['css'])
+                      .replace('__PIN_CSS_SRI__', f['css']['sha384'])
+                      .replace('__PIN_JS__', u['cdn']['js'])
+                      .replace('__PIN_JS_FALLBACK__', u['fastly']['js'])
+                      .replace('__PIN_JS_SRI__', f['js']['sha384']))
+
+
+def build(ver, mode='hosted', pin=None):
     css = read(os.path.join(ROOT, 'css/theme-v7.min.css')).rstrip()
     if mode == 'inline':
         foot = read(os.path.join(SNIP, 'footer-script-v7.min.html')).strip()
@@ -913,9 +1116,14 @@ def build(ver, mode='hosted'):
             '3-公告.html': NOTICE_HYBRID,
             '4-样式.css': field_css(css),
         }
-    def head_for(cfg, fallback, hdr, note, links, css_m, css_f, navblock):
-        """同一套模板，按发放对象换几样东西：配置、备源、头注释、预连接/图标、样式地址。"""
-        return (HEAD_TOP.replace('__VER__', ver)
+    def head_for(cfg, fallback, hdr, note, links, css_m, css_f, navblock, loader=LOADER_FOLLOW):
+        """同一套模板，按发放对象换几样东西：配置、备源、头注释、预连接/图标、样式地址、加载段。
+
+        加载段必须先填进去，再补 __MIRROR__ 这些 —— 加载段里的地址占位在它自己那一段里，
+        顺序反了就永远替换不到（v7.42 踩过：跟版页首里原样留着 var MIRROR = q('__MIRROR__')）。
+        """
+        return (HEAD_TOP.replace('__LOADER__', loader)
+                        .replace('__VER__', ver)
                         .replace('__HDR__', hdr)
                         .replace('__NOTE__', note)
                         .replace('__HEADLINKS__', links)
@@ -950,7 +1158,7 @@ def build(ver, mode='hosted'):
                     '<link rel="preconnect" href="https://fastly.jsdelivr.net" crossorigin />\n'
                     '<link rel="icon" href="%s" />' % ICON_URL)
 
-    return {
+    files = {
         # 可读版：落地在 readable/（见 HOSTED_LAYOUT），只用来读，不往后台贴。
         '样式.css': field_css_external(css_m),
         # 压缩版：内容与上一份完全等价，只是去掉注释、收成一行。这是 paste/ 里贴的那份。
@@ -975,6 +1183,30 @@ def build(ver, mode='hosted'):
             navblock=nav_static_html(parse_nav_block(CFG_AUTHOR))),
     }
 
+    # 钉版：同一个模板，加载段换成「不可变引用 + SRI」，字段样式取被钉那一版的原件。
+    # 冻结的是「从 CDN 拉的那两个文件」和「字段里的样式」；页首字段本身贴完就不动，
+    # 已经是你自己的副本 —— 会被远端改的，只有那两个 URL 指向的字节。
+    if pin:
+        pl = pin_loader(pin)
+        pnote = ('钉在 %s（提交 %s），带 integrity：浏览器只应用 / 执行哈希对得上的字节，'
+                 'CDN 若给出不一致的内容会直接拒绝加载。\n'
+                 '     代价：本字段不会自己升级 —— 换版本要重贴「页首」与「页面定制 CSS 代码」两个字段。'
+                 % (pin['label'], pin['ref'][:7]))
+        files['pin/样式.min.css'] = git_blob(pin['ref'], PIN_FILES['field']).decode('utf-8')
+        files['pin/页首.html'] = head_for(
+            CFG_GENERIC, '', hdr='全托管 · 通用版 · 钉版', note=pnote,
+            links=generic_links, css_m='', css_f='',
+            navblock=nav_static_html(None), loader=pl)
+        files['pin/页首-我的站.html'] = head_for(
+            CFG_AUTHOR, '', hdr='全托管 · 作者自用 · 钉版', note=pnote,
+            links=author_links, css_m='', css_f='',
+            navblock=nav_static_html(parse_nav_block(CFG_AUTHOR)), loader=pl)
+        # 横幅里的版本号跟着「被钉的那一版」走，免得看到 v7.42 的横幅以为资源也在这版
+        for k in ('pin/页首.html', 'pin/页首-我的站.html'):
+            files[k] = files[k].replace('流苏主题 %s ·' % ver, '流苏主题 %s ·' % pin['label'])
+
+    return files
+
 def main():
     ap = argparse.ArgumentParser(add_help=True)
     ap.add_argument('--out', default=None, help='输出目录，默认 dist/paste/<mode>')
@@ -984,12 +1216,28 @@ def main():
                          'inline=三字段全内联零请求（与 6.x 加载时序一致）')
     ap.add_argument('--both', action='store_true', help='三种模式各生成一套（分目录）')
     ap.add_argument('--check', action='store_true', help='只比对现有产物，不写盘')
+    ap.add_argument('--pin', nargs='?', const='', default=None, metavar='REF',
+                    help='钉版：给 REF（tag / 提交 SHA）重新钉一份快照并写入 _dev-tools/pin.json；'
+                         '不带参数则沿用已记录的快照。不写本参数时，只要 pin.json 在也会一并生成。')
+    ap.add_argument('--no-pin', action='store_true', help='不生成钉版')
     args = ap.parse_args()
 
     ver = TOKEN.search(read(CSS))
     if not ver:
         sys.exit('✗ %s 头部没找到「流苏主题 v7.N」' % CSS)
     ver = ver.group(1)
+
+    pin = load_pin()
+    if args.pin is not None:
+        ref = args.pin or (pin or {}).get('asked') or ''
+        if not ref:
+            sys.exit('✗ 还没有 pin.json，请给一个引用：--pin <tag 或提交 SHA>')
+        pin = make_pin(ref, verify=True)
+        save_pin(pin)
+        print('钉版：%s → %s（写入 %s）' % (pin['label'], pin['ref'][:7],
+                                        os.path.relpath(PIN_FILE, ROOT)))
+    if args.no_pin:
+        pin = None
 
     modes = ['inline', 'hybrid', 'hosted'] if args.both else [args.mode]
     ok = True
@@ -999,21 +1247,25 @@ def main():
                            else os.path.join(DEFAULT_OUT, mode))
         if args.both and args.out:
             out = os.path.join(args.out, mode)
-        files = build(ver, mode)
+        files = build(ver, mode, pin if mode == 'hosted' else None)
         print('[%s]' % mode)
         for name, text in files.items():
-            # 全托管：只有「现在就要贴」的几份留在 paste，可读版与应急备份挪去同级目录
-            sub, fname = HOSTED_LAYOUT.get(name, (None, name)) if mode == 'hosted' else (None, name)
-            out_dir = os.path.join(os.path.dirname(out), sub) if sub else out
+            if name.startswith('pin/'):
+                out_dir, fname = os.path.join(out, PIN_SUBDIR), name[4:]
+            else:
+                # 全托管：只有「现在就要贴」的几份留在 paste，可读版与应急备份挪去同级目录
+                sub, fname = HOSTED_LAYOUT.get(name, (None, name)) if mode == 'hosted' else (None, name)
+                out_dir = os.path.join(os.path.dirname(out), sub) if sub else out
             path = os.path.join(out_dir, fname)
             if args.check:
                 same = os.path.exists(path) and read(path) == text
-                print('  %s %-14s %s' % ('✓' if same else '✗', fname, '一致' if same else '不一致/缺失'))
+                tag = 'pin/%s' % fname if name.startswith('pin/') else fname
+                print('  %s %-18s %s' % ('✓' if same else '✗', tag, '一致' if same else '不一致/缺失'))
                 ok = ok and same
             else:
                 os.makedirs(out_dir, exist_ok=True)
                 write(path, text)
-                print('  ✓ %-14s %6d B   %s' % (fname, len(text.encode('utf-8')),
+                print('  ✓ %-18s %6d B   %s' % (name, len(text.encode('utf-8')),
                                                 os.path.relpath(out_dir, ROOT)))
         print('  目录：%s' % out)
 
@@ -1035,6 +1287,16 @@ def main():
             print('备源：fastly.jsdelivr.net（同样 @master，主源挂了自动接管）')
             print('应急：CDN 全挂时贴 fallback/样式-内联备份.css，页首换回 tag v7.30 那份（内联模式不受影响）')
             print('读字段说明：readable/样式-字段可读版.css（带注释，与 paste 里那份内容等价）')
+            if pin:
+                print('钉版（想冻结版本、防 CDN 换内容就用这套）：%s' % os.path.join(
+                    os.path.relpath(DEFAULT_OUT, ROOT), PIN_SUBDIR))
+                print('       CSS 字段贴 pin/样式.min.css，页首字段贴 pin/页首.html；钉在 %s（%s）'
+                      % (pin['label'], pin['ref'][:7]))
+                print('       css %s' % pin['files']['css']['sha384'])
+                print('       js  %s' % pin['files']['js']['sha384'])
+                print('       ↑ 换版本要重贴两个字段（钉版不会自己升级）；重钉：--pin <tag 或提交>')
+            else:
+                print('想冻结版本、防 CDN 换内容：只需一次 --pin <tag 或提交>，会另出一套带 SRI 的钉版')
     sys.exit(0 if ok else 1)
 
 

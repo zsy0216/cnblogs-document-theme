@@ -1,0 +1,20 @@
+{
+  "ref": "b4d070d801f6d41403dd63b114b1bf1b5766be79",
+  "label": "v7.39",
+  "asked": "b4d070d",
+  "files": {
+    "css": {
+      "sha384": "sha384-delEyPexxakwfZ5Bas8fRBP1ktfeDeQdXNlYNYgTlLfTmbdVt0+6JFt+9z6a5Oxm",
+      "bytes": 56856
+    },
+    "js": {
+      "sha384": "sha384-EgPp7mIWxeHuBwQuICzM49mZB+a3PaGZ+45+FxuqVFzgKZjT5TzMkXcHt4/WezeM",
+      "bytes": 128452
+    },
+    "field": {
+      "sha384": "sha384-y9kOI0gGrJXJJSW6AjwnGHiX3oo4voUlJn6DuvGRlx6P474RW+yHq9t2OBlO4MnL",
+      "bytes": 3007
+    }
+  },
+  "created": "2026-11-26"
+}

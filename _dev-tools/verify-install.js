@@ -136,6 +136,41 @@ async function open(browser, head) {
     });
   }
 
+  /* ---------- 1b. 钉版：不可变引用 + SRI ---------- */
+  console.log('\n[1b] 钉版页首（不可变引用 + SRI）');
+  {
+    const pin = JSON.parse(fs.readFileSync(ROOT + '_dev-tools/pin.json', 'utf8'));
+    const heads = {
+      '通用版': fs.readFileSync(ROOT + 'dist/paste/pin/页首.html', 'utf8'),
+      '作者版': fs.readFileSync(ROOT + 'dist/paste/pin/页首-我的站.html', 'utf8'),
+    };
+    const shas = [pin.files.css.sha384, pin.files.js.sha384];
+    Object.keys(heads).forEach((who) => {
+      const h = heads[who];
+      ck(who + ' 钉的是 40 位提交引用',
+         new RegExp('@' + pin.ref + '/').test(h), pin.ref);
+      ck(who + ' 没有残留 @master', !/@master/.test(h), '@master');
+      ck(who + ' 地址不带缓存键', !/\?d=/.test(h), '?d=');
+      ck(who + ' 两个 integrity 都在', shas.every((x) => h.includes(x)), shas);
+      ck(who + ' link 带 crossorigin', /integrity="sha384-[^"]+"\s+crossorigin="anonymous"/.test(h), 'crossorigin');
+      ck(who + ' 脚本用 crossOrigin 属性', /s\.crossOrigin = 'anonymous'/.test(h), 'crossOrigin');
+      /* 顺序：__qbCssFail 的定义必须早于 <link>，否则静态标签的 onerror 调不到 */
+      ck(who + ' 失败回调定义先于 link',
+         h.indexOf('window.__qbCssFail = function') < h.indexOf('<link rel="stylesheet" id="qb-theme-css"'));
+    });
+    ck('integrity 与 pin.json 一致（css）', heads['通用版'].includes(pin.files.css.sha384));
+    ck('integrity 与 pin.json 一致（js）', heads['通用版'].includes(pin.files.js.sha384));
+    /* 字段样式必须是被钉那一版的原件，不能混当前源码 —— 否则是「新骨架 + 旧主题」 */
+    const field = fs.readFileSync(ROOT + 'dist/paste/pin/样式.min.css', 'utf8');
+    const { execSync } = require('child_process');
+    let refField = '';
+    try {
+      refField = execSync('git cat-file blob ' + pin.ref + ':dist/paste/样式.min.css',
+                          { cwd: ROOT, encoding: 'utf8' });
+    } catch (e) { refField = ''; }
+    ck('字段样式取自被钉提交', !!refField && refField === field, refField ? '不一致' : 'git 读取失败');
+  }
+
   /* ---------- 2. 静态：作者版必须还是作者那份 ---------- */
   console.log('\n[2] 作者版页首的对照检查');
   {
