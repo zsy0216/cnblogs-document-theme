@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.48 · 2026-11-26 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.49 · 2026-11-26 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -400,13 +400,37 @@ window.addEventListener('load', upd);
 }
 function moveSideWidgets() {}
 function watchSideColumn() {}
-function lazyImages() {
-var imgs = [].slice.call(document.querySelectorAll('#cnblogs_post_body img'));
-imgs.forEach(function (img, i) {
-if (!(i > 1)) return;
-if (!img.getAttribute('loading')) img.setAttribute('loading', 'lazy');
+var lazyIdx = 0, lazyMo = null;
+function tagImg(img, eager) {
+if (img.getAttribute('data-qb-lz')) return false;
+img.setAttribute('data-qb-lz', eager ? 'e' : 'l');
+img.setAttribute('loading', eager ? 'eager' : 'lazy');
 img.setAttribute('decoding', 'async');
+return true;
+}
+function takeImgs(list) {
+for (var i = 0; i < list.length; i++) {
+if (tagImg(list[i], lazyIdx < 2)) lazyIdx++;
+}
+}
+function lazyImages() {
+var body = document.getElementById('cnblogs_post_body');
+if (!body) return;
+takeImgs(body.querySelectorAll('img'));
+if (lazyMo || !window.MutationObserver) return;
+lazyMo = new MutationObserver(function (ents) {
+for (var i = 0; i < ents.length; i++) {
+var added = ents[i].addedNodes;
+for (var j = 0; j < added.length; j++) {
+var n = added[j];
+if (n.nodeType !== 1) continue;
+if (n.tagName === 'IMG') { takeImgs([n]); continue; }
+var inner = n.getElementsByTagName && n.getElementsByTagName('img');
+if (inner && inner.length) takeImgs(inner);
+}
+}
 });
+lazyMo.observe(body, { childList: true, subtree: true });
 }
 function markNav() {
 var links = document.querySelectorAll('.qb-links a');
@@ -2266,11 +2290,11 @@ if (CFG.pager) safe('pager', enhancePager);
 safe('left', buildLeft);
 var left = document.getElementById('qb-left');
 safe('side', function () { syncSide(left); });
-safe('lazy', lazyImages);
 if (CFG.code) safe('code', enhanceCode);
 safe('tables', enhanceTables);
 safe('markdown', enhanceMarkdown);
 safe('post', enhancePost);
+safe('lazy', lazyImages);
 safe('taxo', initTaxonomy);
 safe('mtoc', initMobileToc);
 safe('mark', markNav);
@@ -2332,6 +2356,7 @@ if (!leftDone) safe('dcl.left', buildLeft);
 safe('dcl.tables', enhanceTables);
 safe('dcl.markdown', enhanceMarkdown);
 safe('dcl.post', enhancePost);
+safe('dcl.lazy', lazyImages);
 safe('dcl.taxo', initTaxonomy);
 safe('dcl.credit', initCredit);
 safe('dcl.mtoc', initMobileToc);

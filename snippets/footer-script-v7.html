@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.48 · 2026-11-26 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.49 · 2026-11-26 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.48 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.49 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -603,14 +603,60 @@
      不会推动正文与左栏，所以「搬家监视器」整套都不需要了。 */
   function watchSideColumn() {}
 
-  /* 4. 正文图片懒加载：前两张留在首屏，其余延后，减少首屏并发 */
+  /* 4. 正文图片：全量标注加载优先级（v7.49）
+     旧版从第 3 张才开始设 lazy，前两张什么也不设 —— 那两张如果本来就带
+     loading="lazy"（园方模板、编辑器批量输出的复制块、作者从别处抄的写法都可能带），
+     最关键的首屏图反而要等滚动才加载，等于把首要内容降级。
+     现在正文里的每张图都拿到明确取值：
+       前 2 张 eager —— 首屏必须快，无论它原来写的是什么；
+       其余 lazy + async —— 不跟首屏抢带宽，解码也离开主线程。
+     两点克制：
+       · 不回填 width / height。正文图是 max-width:100% + height:auto，硬塞属性值
+         会在原始比例与容器不一致时把图拉变形；要预留空间只能靠原站自己输出的宽高。
+       · 运行时插入的图也补标（第三方懒加载、目录插件、正文里异步渲染的图），
+         否则「全量」只管 boot 那一刻的静态节点。观察器只挂正文这一层，只看 childList。 */
+  /* 已处理的张数：跨 boot / DCL / 观察器共享 —— 「整篇前两张」只认一次，
+     否则第二次扫描会把已标过的图重新数一遍，后来的动态图永远轮不到 eager */
+  var lazyIdx = 0, lazyMo = null;
+
+  function tagImg(img, eager) {
+    /* 幂等标记：boot 与观察器可能对同一张图各来一次，别把 eager 的计数搅乱 */
+    if (img.getAttribute('data-qb-lz')) return false;
+    img.setAttribute('data-qb-lz', eager ? 'e' : 'l');
+    img.setAttribute('loading', eager ? 'eager' : 'lazy');
+    img.setAttribute('decoding', 'async');
+    return true;
+  }
+
+  function takeImgs(list) {
+    /* 只有真正标过才占名额：重复扫描（DCL 补扫）不会把「前两张」的额度花掉 */
+    for (var i = 0; i < list.length; i++) {
+      if (tagImg(list[i], lazyIdx < 2)) lazyIdx++;
+    }
+  }
+
   function lazyImages() {
-    var imgs = [].slice.call(document.querySelectorAll('#cnblogs_post_body img'));
-    imgs.forEach(function (img, i) {
-      if (!(i > 1)) return;
-      if (!img.getAttribute('loading')) img.setAttribute('loading', 'lazy');
-      img.setAttribute('decoding', 'async');
+    var body = document.getElementById('cnblogs_post_body');
+    if (!body) return;
+
+    takeImgs(body.querySelectorAll('img'));
+
+    /* 观察器只建一次：boot 与 DCL 各调一次这个函数（正文后到时补扫） */
+    if (lazyMo || !window.MutationObserver) return;
+    lazyMo = new MutationObserver(function (ents) {
+      for (var i = 0; i < ents.length; i++) {
+        var added = ents[i].addedNodes;
+        for (var j = 0; j < added.length; j++) {
+          var n = added[j];
+          if (n.nodeType !== 1) continue;
+          if (n.tagName === 'IMG') { takeImgs([n]); continue; }
+          /* getElementsByTagName 比 querySelectorAll 轻：没有图时基本不花钱 */
+          var inner = n.getElementsByTagName && n.getElementsByTagName('img');
+          if (inner && inner.length) takeImgs(inner);
+        }
+      }
     });
+    lazyMo.observe(body, { childList: true, subtree: true });
   }
 
   /* 5. 顶栏当前项高亮 */
@@ -3165,7 +3211,6 @@
     var left = document.getElementById('qb-left');
     safe('side', function () { syncSide(left); });
 
-    safe('lazy', lazyImages);
     /* 代码块放在闸门放行前：行号要在首帧就是齐的，晚一步会看到代码先铺开、行号后插入 */
     if (CFG.code) safe('code', enhanceCode);
     /* 表格容器与 Markdown 补全也要在放行前做完：晚一步会看到表格先按 7 列挤成竖条、
@@ -3175,6 +3220,10 @@
     /* 阅读时长 / 锚点 / 版权同样要在放行前做完，否则会看到正文先出现、
        版权块随后「长出来」。放在 buildLeft 之后：目录可能已经给标题写过 id，直接复用。 */
     safe('post', enhancePost);
+    /* 图片标注放在所有正文加工之后（v7.49）：代码高亮 / 表格 / Markdown 都会往正文里
+       插节点，先装观察器等于让它们把自己的 DOM 操作全喂进来。放在这里一次扫全，
+       观察器之后才上岗，只负责真正的「后来者」。 */
+    safe('lazy', lazyImages);
     /* 分类与标签：详情页标题下胶囊 + 列表页顶部分类条。
        缓存命中时同步画完；未命中先按 keywords 末位占位、名单到位再复核。
        TAXO.pending 会被 settle 读到，首访宁可多等一百毫秒，也不让分类条后长出来。 */
@@ -3287,6 +3336,9 @@
     safe('dcl.tables', enhanceTables);
     safe('dcl.markdown', enhanceMarkdown);
     safe('dcl.post', enhancePost);
+    /* 首帧时正文可能还没解析出来（lazyImages 直接 return 了），这里补扫一次；
+       观察器与「前两张」的计数都做了幂等，重复调用不会把 eager 名额再花一次 */
+    safe('dcl.lazy', lazyImages);
     /* 分类条 / 标签胶囊同样带「已存在则复用」判据，重复调用安全 */
     safe('dcl.taxo', initTaxonomy);
     /* #footer 那时可能还没解析到，这里补一次；已有 .qb-credit 就直接返回 */
