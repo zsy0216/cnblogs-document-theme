@@ -123,6 +123,17 @@ async function open(browser, head) {
        && m[1].replace(/^https?:\/\/[^/]+/, '') === f[1].replace(/^https?:\/\/[^/]+/, ''),
        [m && m[1], f && f[1]]);
     ck('两个源不是同一节点', !!m && !!f && m[1] !== f[1], [m && m[1], f && f[1]]);
+
+    /* v7.41：页首是纯静态 DOM —— 标签写在字段里，不再用 document.write 拼出来 */
+    [['通用版', HEAD_GENERIC], ['作者版', HEAD_AUTHOR]].forEach(function (pair) {
+      var who = pair[0], head = pair[1];
+      ck(who + ' 不再调用 document.write', !/document\.write\s*\(/.test(head), 'document.write(');
+      ck(who + ' 顶栏是静态 HTML', /<div class="qb-nav"/.test(head), 'qb-nav');
+      ck(who + ' 样式是静态 link',
+         /<link rel="stylesheet" id="qb-theme-css"/.test(head), 'qb-theme-css');
+      ck(who + ' 脚本由 createElement 加载', /createElement\('script'\)/.test(head), 'createElement');
+      ck(who + ' 没有写死脚本外链标签', !/<script[^>]+src=/.test(head), 'script src');
+    });
   }
 
   /* ---------- 2. 静态：作者版必须还是作者那份 ---------- */
