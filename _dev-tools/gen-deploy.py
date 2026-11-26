@@ -39,7 +39,7 @@
         v7.4 把样式改成 <link>（阻塞渲染），脚本仍用 write，并在脚本里用
         MutationObserver 盯着解析进度，#main 一出现就初始化。
       v7.41 去掉 document.write：顶栏改为静态 HTML 写进字段，样式改为静态 <link>，
-        脚本改为 createElement 插入（仍带「到小时」的缓存键）。三个理由：
+        脚本改为 createElement 插入（仍带缓存键）。三个理由：
           ① write 一出现就打断预加载扫描器，后面所有资源的发现都被推迟；
           ② 页面源码里看不到标签本身 —— HTML 校验器、以及「这个字段到底在干什么」
              都读不出来；
@@ -86,7 +86,9 @@ BUNDLE_URL = 'https://blog-static.cnblogs.com/files/blogs/477677/document-theme.
 #        fastly.jsdelivr.net）。实测 @master 在 cdn / fastly 上都立刻拿到当前 HEAD，
 #        且 purge 返回 providers {"CF":true,"FY":true}，两条链路都清得动。
 #     ② 浏览器侧 max-age=604800（7 天）—— 跟 @latest 完全一样，靠页首运行时拼的
-#        「当天日期」参数打散：每天一个 key，发版最迟次日全网生效，谁都不用动后台。
+#        缓存键打散。v7.39~v7.42 拼的是「到小时的时间戳」，等于每小时作废一次这 7 天；
+#        v7.43 起改成拼「内容版本」（?v=7.43），只在发版时变，读者靠一次 ~0.3 KB 的
+#        版本探测（dist/v.json）换代。见 LOADER_FOLLOW 上方那段账。
 #   tag 从此只当里程碑：够得上一个版本节点（v8.0、大改版）时才打；平时 push 就是发布。
 #
 # 历史（记着别再走回头路）：
@@ -95,6 +97,8 @@ BUNDLE_URL = 'https://blog-static.cnblogs.com/files/blogs/477677/document-theme.
 #   · v7.34 主源从 gcore 换成 cdn，只因可清除性：gcore 会缓存「@latest 解析出的版本」12 小时，
 #     而 purge.jsdelivr.net 只覆盖 CF / FY，gcore 不在名单里 —— 发版后 cdn 已是新版、gcore 还
 #     停在两版前，换全新查询串也绕不过（它缓存的是解析结果，不是 URL）。
+#   · v7.39 把日期参数细到小时（「一天发两版不生效」）；v7.43 又收回来 —— 时间不是版本号，
+#     按小时换键的代价是全部读者每小时重下 41 KB（作者 2026-11-26 指出）。
 MIRROR_REPO = 'https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme'
 MIRROR_BACKUP = MIRROR_REPO.replace('//cdn.jsdelivr.net', '//fastly.jsdelivr.net')
 
@@ -105,8 +109,18 @@ def mirror_url(ver):
 
 
 def css_url():
-    """样式外链：与 js 同源同版本，同样 @master，日期参数同样运行时拼。"""
+    """样式外链：与 js 同源同版本，同样 @master，版本参数同样运行时拼。"""
     return '%s@master/css/theme-v7.min.css' % MIRROR_REPO
+
+
+def ver_json_url():
+    """版本探针：40 字节，页首每次进站最多问一次，用来决定「这次该用哪个键」。"""
+    return '%s@master/dist/v.json' % MIRROR_REPO
+
+
+def ver_json(ver):
+    """探针的内容。真源仍是 css/theme-v7.css 头部那一行 —— 这里只是把它抄成 JSON。"""
+    return '{\n  "v": "%s"\n}\n' % ver.lstrip('v')
 
 
 # v7.31：样式从「内联进 CSS 字段」改成「外链 + 字段只留闸门」。
@@ -686,12 +700,27 @@ window.LS_CONFIG = {
 };'''
 
 
-# 跟随版（@master）的加载段：URL 里拼「到小时」的缓存键。
-LOADER_FOLLOW = '''<!-- 4) 样式与脚本：标签就是页首的原生写法，地址在这里补「到小时」的缓存键。
-     jsDelivr 给文件的缓存是浏览器 7 天 / 边缘 12 小时，换 URL 是唯一能让浏览器重新
-     取的可靠手段。按天拼过一次，一天里发第二版时浏览器仍吃旧 CSS（同一个 key、7 天
-     不过期），表现为「样式改了但页面没变」—— 所以细到小时，发版最迟 1 小时生效，
-     急着看就 Ctrl+F5。一次贴好，此后不用再动本字段。
+# 跟随版（@master）的加载段：URL 里拼「内容版本」缓存键（?v=7.43 这种）。
+#
+# v7.43 改动：键从「到小时的时间戳」换成「内容版本」。为什么换（作者 2026-11-26 指出）：
+#   jsDelivr 对同一 URL 给浏览器 7 天缓存，按小时换键 = 每小时把这 7 天作废一次。
+#   实测产物 CSS 56890 B / JS 128519 B（压缩后 10.7 + 30.7 ≈ 41 KB），回访读者每过一个
+#   钟点就要重下一遍全部资源 —— 弱网和手机流量最吃亏，而这样换来的只是「发版早点看到」。
+#
+# 代价与补偿：静态贴的字段不知道自己过期了，得有人告诉它 —— 所以加了 1 次 ~0.3 KB 的
+# 版本探测（dist/v.json，与资源同源同 CDN，含在 preconnect 里）。探测是旁路的，不阻塞
+# 首绘；探测到新版本只写 localStorage，**下一次打开页面**才换键。
+# 为什么不在本页就换：本页的脚本已经执行完了，换不了；只换样式会变成「新 CSS 配旧 JS」，
+# 比整页旧一个版本更难看。所以一个会话锁定一个键（sessionStorage），换键只在会话之间。
+LOADER_FOLLOW = '''<!-- 4) 样式与脚本：标签就是页首的原生写法，地址在这里补「内容版本」缓存键。
+     为什么不用「到小时」的时间戳（v7.39~v7.42 的做法）：jsDelivr 对同一 URL 给浏览器
+     7 天缓存，按小时换键等于每小时把这 7 天作废一次。实测 CSS 56890 B、JS 128519 B
+     （压缩后约 41 KB），回访读者每过一个钟点就要重下一遍，弱网最吃亏。
+     现在按内容版本换：?v=__BOOT__，只在发版时变。读者靠下面那次 ~0.3 KB 的版本探测
+     （dist/v.json）换代；探测到新版本只记下来，下一次进站（新开标签页 / 重开浏览器）
+     才换键 —— 一次阅读里不会出现「新样式配旧脚本」。发版后最迟 1 小时 + 下一次进站
+     生效；急着看就 Ctrl+F5（键只是缓存身份，字节永远是 @master 的最新版）。
+     一次贴好，此后不用再动本字段。
      · 样式 = 静态 <link>，href 先用 data: 占位（零请求），下面换成真地址；
      · 脚本 = createElement 插入。博客园会把页首里的外部 <script src> 改写成 defer，
        静态标签本来也等不到解析期同步；而写死一个 URL 就会被 7 天缓存钉住。
@@ -701,15 +730,29 @@ LOADER_FOLLOW = '''<!-- 4) 样式与脚本：标签就是页首的原生写法�
 <link rel="stylesheet" id="qb-theme-css" href="data:text/css," />
 <script>
 (function () {
-  var d = new Date(), pad = function (n) { return n < 10 ? '0' + n : '' + n; };
-  var stamp = '' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + pad(d.getHours());
-  var q = function (u) { return u + (u.indexOf('?') < 0 ? '?' : '&') + 'd=' + stamp; };
-  var MIRROR = q('__MIRROR__');
-  var FALLBACK = q('__FALLBACK__');
-  var CSS_M = q('__CSS_MIRROR__');
-  var CSS_F = q('__CSS_FALLBACK__');
-  var KEY = 'qb-src-fail', TTL = 3600000;
+  var MIRROR = '__MIRROR__';
+  var FALLBACK = '__FALLBACK__';
+  var CSS_M = '__CSS_MIRROR__';
+  var CSS_F = '__CSS_FALLBACK__';
+  var VJSON = '__VER_JSON__';
+  /* 装这段时的版本，只给「从来没有记录过版本」的那一次访问用（第一次进站）。
+     之后都以探测到的版本为准，所以这个值过期不影响正确性。 */
+  var BOOT = '__BOOT__';
+  var K_VER = 'qb-asset-ver', K_SESS = 'qb-sess', K_CHK = 'qb-asset-chk';
+  var KEY = 'qb-src-fail', TTL = 3600000, CHK_TTL = 3600000;
   var head = document.head || document.documentElement;
+
+  function ls(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lset(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function ss(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  function sset(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} }
+
+  /* 一个会话认一个键：探测到新版本也不在本会话里换（脚本已经跑完，换不了一半）。
+     换键留给下一次进站 —— 那时样式和脚本一起是新的。 */
+  var V = ss(K_SESS);
+  if (!V) { V = ls(K_VER) || BOOT; sset(K_SESS, V); }
+
+  function q(u) { return u + (u.indexOf('?') < 0 ? '?' : '&') + 'v=' + V; }
 
   /* 样式失败：__qbCssDead=1 表示主源挂了（已换备源）、=2 表示两个源都没成 */
   window.__qbCssDead = 0;
@@ -718,37 +761,49 @@ LOADER_FOLLOW = '''<!-- 4) 样式与脚本：标签就是页首的原生写法�
     window.__qbCssDead = 1;
     var n = document.createElement('link');
     n.rel = 'stylesheet';
-    n.href = CSS_F;
+    n.href = q(CSS_F);
     n.onerror = function () { window.__qbCssDead = 2; };
     head.appendChild(n);
   };
   var link = document.getElementById('qb-theme-css');
   if (link) {
     link.onerror = window.__qbCssFail;
-    link.href = CSS_M;
+    link.href = q(CSS_M);
   }
 
   function recentlyFailed() {
-    try {
-      var t = +localStorage.getItem(KEY) || 0;
-      return t > 0 && Date.now() - t < TTL;
-    } catch (e) { return false; }
+    var t = +ls(KEY) || 0;
+    return t > 0 && Date.now() - t < TTL;
   }
 
   /* 主源挂了：记下时间，1 小时内直接走备源，免得每次进站都等一遍超时。
      备源这一跳不挂 onerror —— 两个源都挂时会把彼此再触发一遍，无限加标签。 */
   window.__qbSrcFail = function () {
-    try { localStorage.setItem(KEY, Date.now()); } catch (e) {}
+    lset(KEY, '' + Date.now());
     var e = document.createElement('script');
-    e.src = FALLBACK;
+    e.src = q(FALLBACK);
     head.appendChild(e);
   };
 
   var dead = recentlyFailed();
   var s = document.createElement('script');
-  s.src = dead ? FALLBACK : MIRROR;
+  s.src = q(dead ? FALLBACK : MIRROR);
   if (!dead) s.onerror = window.__qbSrcFail;
   head.appendChild(s);
+
+  /* 版本探测（旁路，不阻塞首绘）：页面是静态贴的，不会知道自己过期了，得问一次。
+     1 小时最多问一次（CHK_TTL）；命中就只写 localStorage，下一次进站才换键。
+     失败（离线 / 被拦 / 仓库里没有 dist/v.json）什么都不做 —— 本页已经正常加载了。 */
+  (function () {
+    if (!window.fetch) return;
+    if (Date.now() - (+ls(K_CHK) || 0) < CHK_TTL) return;
+    lset(K_CHK, '' + Date.now());
+    fetch(VJSON, { cache: 'no-store' }).then(function (r) {
+      return r.ok ? r.json() : null;
+    }).then(function (j) {
+      if (j && j.v && j.v !== V) lset(K_VER, j.v);
+    }).then(null, function () {});
+  })();
 })();
 </script>
 '''
@@ -757,14 +812,14 @@ LOADER_FOLLOW = '''<!-- 4) 样式与脚本：标签就是页首的原生写法�
 # 钉版（pin）的加载段：地址指向一个**不可变引用**（提交 SHA 或 tag），带 SRI。
 #
 # 为什么钉版与跟随版的加载段必须分开写：
-#   · 跟随版（@master）要拼「到小时」的缓存键，否则浏览器 7 天不换；钉版相反 —— 引用不可变，
+#   · 跟随版（@master）要拼「内容版本」缓存键，否则浏览器 7 天不换；钉版相反 —— 引用不可变，
 #     URL 一个字符都不该变，变了反而丢掉缓存收益；
 #   · 钉版必须带 integrity + crossorigin：SRI 只在 CORS 请求上校验，缺 crossorigin 时
 #     integrity 会被忽略（Chrome 会直接拒绝跨域带 integrity 的请求）；
 #   · <link> 的 onerror 只能用元素的 onerror 属性写 —— 静态标签在后面的脚本执行之前就
 #     可能失败，事后挂 handler 会漏。所以函数定义放在 <link> 之前。
 LOADER_PIN = '''<!-- 4) 样式与脚本：钉在 __PIN_LABEL__（提交 __PIN_SHA__）。
-     两个地址都是不可变引用，所以不需要「到小时」的缓存键；带 integrity，浏览器只应用 /
+     两个地址都是不可变引用，所以不需要任何缓存键（版本就在路径里）；带 integrity，浏览器只应用 /
      执行哈希对得上的字节。行为上的代价写在这里，免得装完才发现：
        · 换版本要重贴「页首」与「页面定制 CSS 代码」两个字段（跟随版不用）；
        · CDN 若给出不一致的字节（被投毒、被替换、被中间层改写），资源会被拒绝执行，
@@ -1131,6 +1186,8 @@ def build(ver, mode='hosted', pin=None):
                         .replace('__FALLBACK__', fallback)
                         .replace('__CSS_MIRROR__', css_m)
                         .replace('__CSS_FALLBACK__', css_f)
+                        .replace('__VER_JSON__', ver_json_url())
+                        .replace('__BOOT__', ver.lstrip('v'))
                         .replace('__ARC__', ARC_FLAG)
                         .replace('__CFG__', cfg)
                         .replace('__NAVBLOCK__', navblock))
@@ -1241,6 +1298,18 @@ def main():
 
     modes = ['inline', 'hybrid', 'hosted'] if args.both else [args.mode]
     ok = True
+
+    # 版本探针文件（dist/v.json）：页首靠它决定「这次该用哪个键」。
+    # 必须和产物一起生成 —— 手抄漏一次，读者就永远停在旧版本上。
+    vj, vj_text = os.path.join(ROOT, 'dist', 'v.json'), ver_json(ver)
+    if args.check:
+        same = os.path.exists(vj) and read(vj) == vj_text
+        print('  %s %-18s %s' % ('✓' if same else '✗', 'v.json', '一致' if same else '不一致/缺失'))
+        ok = ok and same
+    else:
+        write(vj, vj_text)
+        print('  ✓ %-18s %6d B   dist' % ('v.json', len(vj_text.encode('utf-8'))))
+
     for mode in modes:
         # 全托管是默认形态，两份产物直接落在 dist/paste；备选形态各占一个子目录
         out = args.out or (DEFAULT_OUT if mode == 'hosted'
@@ -1281,9 +1350,11 @@ def main():
             print('镜像 js：%s' % mirror_url(ver))
             print('镜像 css：%s' % css_url())
             print('      ↑ @master 跟随分支：push 就是发布，不需要打 tag（大版本才打）')
-            print('      ↑ 想让前台立刻生效，push 后 curl purge.jsdelivr.net 清一次 cdn 边缘缓存：')
-            print('        curl https://purge.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@master/dist/document-theme.js')
-            print('        同法清 css/theme-v7.min.css；不清也行，最迟次日换日期参数后全网生效')
+            print('      ↑ 换键看 dist/v.json 里的版本号，页首每次进站最多探测一次（1 小时节流）')
+            print('      ↑ push 后清一次边缘缓存，读者才在 1 小时内换代（不清就要等边缘 12 小时过期）：')
+            print('        curl https://purge.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@master/dist/v.json')
+            print('        同法清 dist/document-theme.js、css/theme-v7.min.css')
+            print('        （新版本号的 URL 本来就是一次全新的边缘请求，清 v.json 最要紧 —— 它才是「版本」的来源）')
             print('备源：fastly.jsdelivr.net（同样 @master，主源挂了自动接管）')
             print('应急：CDN 全挂时贴 fallback/样式-内联备份.css，页首换回 tag v7.30 那份（内联模式不受影响）')
             print('读字段说明：readable/样式-字段可读版.css（带注释，与 paste 里那份内容等价）')

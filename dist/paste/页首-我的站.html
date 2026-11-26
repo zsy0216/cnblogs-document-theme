@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.42 · 页首 HTML（全托管 · 作者自用）
+<!-- 流苏主题 v7.43 · 页首 HTML（全托管 · 作者自用）
      带本站品牌 / 头像 / 公告与菜单；主源 cdn、备源 fastly，两个都跟随 master 分支、都能 purge。
      别人装主题请用「页首.html」，那份不带任何作者信息。 -->
 
@@ -205,11 +205,15 @@ window.LS_CONFIG = {
 })();
 </script>
 
-<!-- 4) 样式与脚本：标签就是页首的原生写法，地址在这里补「到小时」的缓存键。
-     jsDelivr 给文件的缓存是浏览器 7 天 / 边缘 12 小时，换 URL 是唯一能让浏览器重新
-     取的可靠手段。按天拼过一次，一天里发第二版时浏览器仍吃旧 CSS（同一个 key、7 天
-     不过期），表现为「样式改了但页面没变」—— 所以细到小时，发版最迟 1 小时生效，
-     急着看就 Ctrl+F5。一次贴好，此后不用再动本字段。
+<!-- 4) 样式与脚本：标签就是页首的原生写法，地址在这里补「内容版本」缓存键。
+     为什么不用「到小时」的时间戳（v7.39~v7.42 的做法）：jsDelivr 对同一 URL 给浏览器
+     7 天缓存，按小时换键等于每小时把这 7 天作废一次。实测 CSS 56890 B、JS 128519 B
+     （压缩后约 41 KB），回访读者每过一个钟点就要重下一遍，弱网最吃亏。
+     现在按内容版本换：?v=7.43，只在发版时变。读者靠下面那次 ~0.3 KB 的版本探测
+     （dist/v.json）换代；探测到新版本只记下来，下一次进站（新开标签页 / 重开浏览器）
+     才换键 —— 一次阅读里不会出现「新样式配旧脚本」。发版后最迟 1 小时 + 下一次进站
+     生效；急着看就 Ctrl+F5（键只是缓存身份，字节永远是 @master 的最新版）。
+     一次贴好，此后不用再动本字段。
      · 样式 = 静态 <link>，href 先用 data: 占位（零请求），下面换成真地址；
      · 脚本 = createElement 插入。博客园会把页首里的外部 <script src> 改写成 defer，
        静态标签本来也等不到解析期同步；而写死一个 URL 就会被 7 天缓存钉住。
@@ -219,15 +223,29 @@ window.LS_CONFIG = {
 <link rel="stylesheet" id="qb-theme-css" href="data:text/css," />
 <script>
 (function () {
-  var d = new Date(), pad = function (n) { return n < 10 ? '0' + n : '' + n; };
-  var stamp = '' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + pad(d.getHours());
-  var q = function (u) { return u + (u.indexOf('?') < 0 ? '?' : '&') + 'd=' + stamp; };
-  var MIRROR = q('https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@master/dist/document-theme.js');
-  var FALLBACK = q('https://fastly.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@master/dist/document-theme.js');
-  var CSS_M = q('https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@master/css/theme-v7.min.css');
-  var CSS_F = q('https://fastly.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@master/css/theme-v7.min.css');
-  var KEY = 'qb-src-fail', TTL = 3600000;
+  var MIRROR = 'https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@master/dist/document-theme.js';
+  var FALLBACK = 'https://fastly.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@master/dist/document-theme.js';
+  var CSS_M = 'https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@master/css/theme-v7.min.css';
+  var CSS_F = 'https://fastly.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@master/css/theme-v7.min.css';
+  var VJSON = 'https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@master/dist/v.json';
+  /* 装这段时的版本，只给「从来没有记录过版本」的那一次访问用（第一次进站）。
+     之后都以探测到的版本为准，所以这个值过期不影响正确性。 */
+  var BOOT = '7.43';
+  var K_VER = 'qb-asset-ver', K_SESS = 'qb-sess', K_CHK = 'qb-asset-chk';
+  var KEY = 'qb-src-fail', TTL = 3600000, CHK_TTL = 3600000;
   var head = document.head || document.documentElement;
+
+  function ls(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lset(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function ss(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  function sset(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} }
+
+  /* 一个会话认一个键：探测到新版本也不在本会话里换（脚本已经跑完，换不了一半）。
+     换键留给下一次进站 —— 那时样式和脚本一起是新的。 */
+  var V = ss(K_SESS);
+  if (!V) { V = ls(K_VER) || BOOT; sset(K_SESS, V); }
+
+  function q(u) { return u + (u.indexOf('?') < 0 ? '?' : '&') + 'v=' + V; }
 
   /* 样式失败：__qbCssDead=1 表示主源挂了（已换备源）、=2 表示两个源都没成 */
   window.__qbCssDead = 0;
@@ -236,36 +254,48 @@ window.LS_CONFIG = {
     window.__qbCssDead = 1;
     var n = document.createElement('link');
     n.rel = 'stylesheet';
-    n.href = CSS_F;
+    n.href = q(CSS_F);
     n.onerror = function () { window.__qbCssDead = 2; };
     head.appendChild(n);
   };
   var link = document.getElementById('qb-theme-css');
   if (link) {
     link.onerror = window.__qbCssFail;
-    link.href = CSS_M;
+    link.href = q(CSS_M);
   }
 
   function recentlyFailed() {
-    try {
-      var t = +localStorage.getItem(KEY) || 0;
-      return t > 0 && Date.now() - t < TTL;
-    } catch (e) { return false; }
+    var t = +ls(KEY) || 0;
+    return t > 0 && Date.now() - t < TTL;
   }
 
   /* 主源挂了：记下时间，1 小时内直接走备源，免得每次进站都等一遍超时。
      备源这一跳不挂 onerror —— 两个源都挂时会把彼此再触发一遍，无限加标签。 */
   window.__qbSrcFail = function () {
-    try { localStorage.setItem(KEY, Date.now()); } catch (e) {}
+    lset(KEY, '' + Date.now());
     var e = document.createElement('script');
-    e.src = FALLBACK;
+    e.src = q(FALLBACK);
     head.appendChild(e);
   };
 
   var dead = recentlyFailed();
   var s = document.createElement('script');
-  s.src = dead ? FALLBACK : MIRROR;
+  s.src = q(dead ? FALLBACK : MIRROR);
   if (!dead) s.onerror = window.__qbSrcFail;
   head.appendChild(s);
+
+  /* 版本探测（旁路，不阻塞首绘）：页面是静态贴的，不会知道自己过期了，得问一次。
+     1 小时最多问一次（CHK_TTL）；命中就只写 localStorage，下一次进站才换键。
+     失败（离线 / 被拦 / 仓库里没有 dist/v.json）什么都不做 —— 本页已经正常加载了。 */
+  (function () {
+    if (!window.fetch) return;
+    if (Date.now() - (+ls(K_CHK) || 0) < CHK_TTL) return;
+    lset(K_CHK, '' + Date.now());
+    fetch(VJSON, { cache: 'no-store' }).then(function (r) {
+      return r.ok ? r.json() : null;
+    }).then(function (j) {
+      if (j && j.v && j.v !== V) lset(K_VER, j.v);
+    }).then(null, function () {});
+  })();
 })();
 </script>

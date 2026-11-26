@@ -171,6 +171,29 @@ async function open(browser, head) {
     ck('字段样式取自被钉提交', !!refField && refField === field, refField ? '不一致' : 'git 读取失败');
   }
 
+  /* ---------- 1c. 跟随版的缓存键：按内容版本，不按时间 ---------- */
+  console.log('\n[1c] 跟随版页首的缓存键（v7.43：版本键 + 版本探针）');
+  {
+    const banner = (HEAD_GENERIC.match(/流苏主题\s+v([\d.]+)/) || [])[1] || '';
+    const boot = (HEAD_GENERIC.match(/var BOOT = '([^']+)'/) || [])[1] || '';
+    ck('横幅版本可读', !!banner, banner);
+    ck('BOOT 等于横幅版本（' + banner + '）', boot === banner, boot);
+
+    const vj = JSON.parse(fs.readFileSync(ROOT + 'dist/v.json', 'utf8'));
+    ck('dist/v.json 的版本与源码一致（' + vj.v + '）', vj.v === banner, vj.v);
+
+    [['通用版', HEAD_GENERIC], ['作者版', HEAD_AUTHOR]].forEach(function (pair) {
+      const who = pair[0], h = pair[1];
+      /* 防回退：一旦有人把「到小时」的时间戳加回来，这条会先炸 */
+      ck(who + ' 不再拼时间戳', !/getHours|getDate\(\) \+ pad/.test(h), 'getHours');
+      ck(who + ' 键是 ?v=<版本>', /\+ 'v=' \+ V/.test(h), "+ 'v=' + V");
+      ck(who + ' 有版本探针地址', /@master\/dist\/v\.json/.test(h), 'v.json');
+      ck(who + ' 探测绕过浏览器缓存', /fetch\(VJSON, \{ cache: 'no-store' \}\)/.test(h), 'no-store');
+      ck(who + ' 一次会话锁一个键', /sessionStorage/.test(h) && /qb-sess/.test(h), 'qb-sess');
+      ck(who + ' 换键只在会话之间（本页不换样式）', !/n\.onload/.test(h), 'n.onload');
+    });
+  }
+
   /* ---------- 2. 静态：作者版必须还是作者那份 ---------- */
   console.log('\n[2] 作者版页首的对照检查');
   {
