@@ -340,12 +340,20 @@ body.qb-dark .qb-nav { background: #161b22; border-bottom-color: #30363d }
     justify-content: center;
     width: 36px;
     height: 36px;
+    padding: 0;
+    border: 0;
     border-radius: 50%;
+    background: none;
     color: #3f4753;
+    font: inherit;
     font-size: 16px;
     text-decoration: none;
     cursor: pointer
 }
+/* 键盘焦点环：此处用默认强调色 #d05ce8 兜底（本字段读不到 LS_CONFIG.accent）；
+   主样式表到达后由 var(--accent) 那条覆盖。 */
+#qb-dark-toggle:focus-visible,
+.qb-dark-btn:focus-visible { outline: 2px solid #d05ce8; outline-offset: 2px }
 html.qb-dark .qb-brand { color: #e6edf3 }
 html.qb-dark .qb-links a,
 html.qb-dark #qb-dark-toggle,
@@ -509,9 +517,16 @@ NAV_FIXUP = '''<script>
     if (mk && mk.parentNode) mk.parentNode.removeChild(mk);
   }
 
-  if (document.documentElement.classList.contains('qb-dark')) {
-    var ic = document.getElementById('qb-dark-icon');
-    if (ic) ic.textContent = '☀️';
+  /* 首帧状态：静态 HTML 只能写 aria-pressed="false"，而上面那段「首帧暗色」可能已经
+     给 <html> 挂上了 qb-dark。这里按类把语义补正，读屏才不会先念一遍「未按下」再纠正。
+     放在这一段（而不是等 document-theme.js）是有意的：jsDelivr 两个源全挂时，
+     本段仍然执行，开关的状态语义照样是对的。 */
+  var dkBt = document.getElementById('qb-dark-toggle');
+  if (dkBt) {
+    var dkOn = document.documentElement.classList.contains('qb-dark');
+    if (dkBt.tagName === 'BUTTON') dkBt.setAttribute('aria-pressed', dkOn ? 'true' : 'false');
+    var dkIc = document.getElementById('qb-dark-icon');
+    if (dkIc && dkOn) dkIc.textContent = '☀️';
   }
 })();
 </script>'''
@@ -595,8 +610,13 @@ def nav_static_html(nav=None):
     out.append('<div class="qb-theme"><button type="button" class="qb-theme-btn" id="qb-theme-toggle"'
                ' title="主题色" aria-label="切换主题色" aria-haspopup="true" aria-expanded="false">%s</button></div>'
                % PALETTE_SVG)
-    out.append('<a class="qb-dark-btn" id="qb-dark-toggle" href="javascript:void(0)"'
-               ' title="切换暗色模式" rel="nofollow noopener"><i id="qb-dark-icon">🌙</i></a>')
+    # 真按钮 + aria-pressed（v7.52）：静态 HTML 写不了「当前状态」，初值一律 false，
+    # 紧跟的 NAV_FIXUP 会按 <html> 上有没有 qb-dark 补正 —— 它在本段之后同步执行，
+    # 早于首绘，读屏不会念错。aria-label 固定为「切换暗色模式」：名称不随状态变，
+    # 状态交给 aria-pressed，否则「切到浅色 + 已按下」会自相矛盾。
+    out.append('<button type="button" class="qb-dark-btn" id="qb-dark-toggle"'
+               ' aria-pressed="false" aria-label="切换暗色模式" title="切换暗色模式">'
+               '<i id="qb-dark-icon" aria-hidden="true">🌙</i></button>')
     out.append('</div></div></div>\n\n')
     out.append(NAV_FIXUP)
     return ''.join(out)

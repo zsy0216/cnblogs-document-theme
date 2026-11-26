@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.51 · 2026-11-26 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.52 · 2026-11-26 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -241,13 +241,16 @@ inner.appendChild(wrap);
 var actions = mk('div', 'qb-actions');
 renderThemeUi(actions);
 if (n.dark !== false) {
-var btn = mk('a', 'qb-dark-btn');
+var btn = mk('button', 'qb-dark-btn');
 btn.id = 'qb-dark-toggle';
-btn.href = 'javascript:void(0)';
+btn.type = 'button';
 btn.title = '切换暗色模式';
-btn.setAttribute('rel', 'nofollow noopener');
+btn.setAttribute('aria-label', '切换暗色模式');
+btn.setAttribute('aria-pressed',
+document.documentElement.classList.contains('qb-dark') ? 'true' : 'false');
 var icon = mk('i', null, '🌙');
 icon.id = 'qb-dark-icon';
+icon.setAttribute('aria-hidden', 'true');
 btn.appendChild(icon);
 actions.appendChild(btn);
 }
@@ -779,6 +782,10 @@ if (body) body.classList.add('qb-dark');
 root.classList.remove('qb-dark');
 if (body) body.classList.remove('qb-dark');
 }
+var btn = document.getElementById('qb-dark-toggle');
+if (btn && btn.tagName === 'BUTTON') {
+btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
 }
 function manualDark() {
 var v = null;
@@ -801,7 +808,7 @@ var on = darkPref();
 syncDarkClass(on);
 if (icon) icon.textContent = on ? '☀️' : '🌙';
 btn.addEventListener('click', function (e) {
-e.preventDefault();
+if (btn.tagName === 'A') e.preventDefault();
 on = !on;
 syncDarkClass(on);
 if (icon) icon.textContent = on ? '☀️' : '🌙';

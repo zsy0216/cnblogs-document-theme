@@ -104,7 +104,7 @@ window.LS_CONFIG = {
 })();
 </script>
 
-<div class="qb-nav" id="qb-nav" data-qb-pre="1"><div class="qb-nav-inner"><a class="qb-brand" href="https://www.cnblogs.com/zhangshuaiyin/"><span class="qb-logo"><img src="https://images.cnblogs.com/cnblogs_com/blogs/477677/galleries/1560097/t_261107102128_QQ%E5%9B%BE%E7%89%8720201122102348.jpg" alt="Ep流苏" width="30" height="30" /></span><span class="qb-brand-text">Ep流苏</span></a><nav class="qb-links"><a href="https://www.cnblogs.com/zhangshuaiyin/">首页</a><a href="https://www.cnblogs.com/zhangshuaiyin/p/archive/{ym}">归档</a><a href="https://www.cnblogs.com/zhangshuaiyin/categories">分类</a><a href="https://www.cnblogs.com/zhangshuaiyin/tag">标签</a><a href="https://msg.cnblogs.com/send/Ep%E6%B5%81%E8%8B%8F">留言</a><a href="https://github.com/zsy0216" target="_blank" rel="noopener">GitHub</a><a href="https://www.cnblogs.com/zhangshuaiyin/rss" target="_blank" rel="noopener">RSS</a><a href="https://home.cnblogs.com/u/zhangshuaiyin">主页</a><a href="https://i.cnblogs.com/settings/" target="_blank" rel="noopener">管理</a></nav><div class="qb-actions"><div class="qb-theme"><button type="button" class="qb-theme-btn" id="qb-theme-toggle" title="主题色" aria-label="切换主题色" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.4c3.5 3.7 6.1 6.7 6.1 9.9a6.1 6.1 0 0 1-12.2 0c0-3.2 2.6-6.2 6.1-9.9z"/><path d="M9.3 13.4a2.7 2.7 0 0 0 2.7 2.7" stroke-linecap="round"/></svg></button></div><a class="qb-dark-btn" id="qb-dark-toggle" href="javascript:void(0)" title="切换暗色模式" rel="nofollow noopener"><i id="qb-dark-icon">🌙</i></a></div></div></div>
+<div class="qb-nav" id="qb-nav" data-qb-pre="1"><div class="qb-nav-inner"><a class="qb-brand" href="https://www.cnblogs.com/zhangshuaiyin/"><span class="qb-logo"><img src="https://images.cnblogs.com/cnblogs_com/blogs/477677/galleries/1560097/t_261107102128_QQ%E5%9B%BE%E7%89%8720201122102348.jpg" alt="Ep流苏" width="30" height="30" /></span><span class="qb-brand-text">Ep流苏</span></a><nav class="qb-links"><a href="https://www.cnblogs.com/zhangshuaiyin/">首页</a><a href="https://www.cnblogs.com/zhangshuaiyin/p/archive/{ym}">归档</a><a href="https://www.cnblogs.com/zhangshuaiyin/categories">分类</a><a href="https://www.cnblogs.com/zhangshuaiyin/tag">标签</a><a href="https://msg.cnblogs.com/send/Ep%E6%B5%81%E8%8B%8F">留言</a><a href="https://github.com/zsy0216" target="_blank" rel="noopener">GitHub</a><a href="https://www.cnblogs.com/zhangshuaiyin/rss" target="_blank" rel="noopener">RSS</a><a href="https://home.cnblogs.com/u/zhangshuaiyin">主页</a><a href="https://i.cnblogs.com/settings/" target="_blank" rel="noopener">管理</a></nav><div class="qb-actions"><div class="qb-theme"><button type="button" class="qb-theme-btn" id="qb-theme-toggle" title="主题色" aria-label="切换主题色" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.4c3.5 3.7 6.1 6.7 6.1 9.9a6.1 6.1 0 0 1-12.2 0c0-3.2 2.6-6.2 6.1-9.9z"/><path d="M9.3 13.4a2.7 2.7 0 0 0 2.7 2.7" stroke-linecap="round"/></svg></button></div><button type="button" class="qb-dark-btn" id="qb-dark-toggle" aria-pressed="false" aria-label="切换暗色模式" title="切换暗色模式"><i id="qb-dark-icon" aria-hidden="true">🌙</i></button></div></div></div>
 
 <script>
 (function () {
@@ -198,9 +198,16 @@ window.LS_CONFIG = {
     if (mk && mk.parentNode) mk.parentNode.removeChild(mk);
   }
 
-  if (document.documentElement.classList.contains('qb-dark')) {
-    var ic = document.getElementById('qb-dark-icon');
-    if (ic) ic.textContent = '☀️';
+  /* 首帧状态：静态 HTML 只能写 aria-pressed="false"，而上面那段「首帧暗色」可能已经
+     给 <html> 挂上了 qb-dark。这里按类把语义补正，读屏才不会先念一遍「未按下」再纠正。
+     放在这一段（而不是等 document-theme.js）是有意的：jsDelivr 两个源全挂时，
+     本段仍然执行，开关的状态语义照样是对的。 */
+  var dkBt = document.getElementById('qb-dark-toggle');
+  if (dkBt) {
+    var dkOn = document.documentElement.classList.contains('qb-dark');
+    if (dkBt.tagName === 'BUTTON') dkBt.setAttribute('aria-pressed', dkOn ? 'true' : 'false');
+    var dkIc = document.getElementById('qb-dark-icon');
+    if (dkIc && dkOn) dkIc.textContent = '☀️';
   }
 })();
 </script>

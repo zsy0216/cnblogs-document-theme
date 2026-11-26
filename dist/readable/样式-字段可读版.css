@@ -99,12 +99,20 @@ body.qb-dark .qb-nav { background: #161b22; border-bottom-color: #30363d }
     justify-content: center;
     width: 36px;
     height: 36px;
+    padding: 0;
+    border: 0;
     border-radius: 50%;
+    background: none;
     color: #3f4753;
+    font: inherit;
     font-size: 16px;
     text-decoration: none;
     cursor: pointer
 }
+/* 键盘焦点环：此处用默认强调色 #d05ce8 兜底（本字段读不到 LS_CONFIG.accent）；
+   主样式表到达后由 var(--accent) 那条覆盖。 */
+#qb-dark-toggle:focus-visible,
+.qb-dark-btn:focus-visible { outline: 2px solid #d05ce8; outline-offset: 2px }
 html.qb-dark .qb-brand { color: #e6edf3 }
 html.qb-dark .qb-links a,
 html.qb-dark #qb-dark-toggle,

@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.51 · 2026-11-26 顶栏结构（v7.2 起已不需要粘贴）
+<!-- 流苏主题 v7.52 · 2026-11-26 顶栏结构（v7.2 起已不需要粘贴）
      位置：博客园后台 → 设置 → 页首 HTML 代码
      说明：
      1. v7.2 起顶栏由 document-theme.js 按 window.LS_CONFIG.nav 渲染，
@@ -62,8 +62,12 @@
       <!-- 加菜单项：复制上面任意一行，改 href 与文字 -->
     </nav>
 
-    <a id="qb-dark-toggle" class="qb-dark-btn" href="javascript:void(0)" title="切换暗色模式" rel="nofollow noopener">
-      <i id="qb-dark-icon">🌙</i>
-    </a>
+    <!-- 暗色开关：真按钮 + aria-pressed（v7.52）。这段是「脚本全挂」时的兜底，
+         没有 JS 就切不动，这是预期 —— 至少读屏能听出它是个开关，而不是一个坏链接。
+         动态版由 document-theme.js 的 renderNav() 重建，字段里的静态版由
+         dist/paste/页首*.html 生成，三处结构必须一致。 -->
+    <button type="button" id="qb-dark-toggle" class="qb-dark-btn" aria-pressed="false" aria-label="切换暗色模式" title="切换暗色模式">
+      <i id="qb-dark-icon" aria-hidden="true">🌙</i>
+    </button>
   </div>
 </div>

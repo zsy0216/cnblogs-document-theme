@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.51 · 2026-11-26 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.52 · 2026-11-26 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.51 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.52 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -378,13 +378,25 @@
     renderThemeUi(actions);
 
     if (n.dark !== false) {
-      var btn = mk('a', 'qb-dark-btn');
+      /* 真按钮，不是 <a href="javascript:void(0)">（v7.52）：
+         没有 href 的链接在辅助技术里既不算链接也不算按钮，键盘空格也不响应 ——
+         读者用读屏或纯键盘时，这个开关等于不存在。button + aria-pressed 才有
+         「开关」语义：读屏念「切换暗色模式，切换按钮，已按下」。
+         名称固定不随状态变：切完改成「切到浅色」，读屏会把状态念两遍且前后对不上，
+         状态交给 aria-pressed 表达，名称只说明「这个开关管什么」。 */
+      var btn = mk('button', 'qb-dark-btn');
       btn.id = 'qb-dark-toggle';
-      btn.href = 'javascript:void(0)';
+      btn.type = 'button';
       btn.title = '切换暗色模式';
-      btn.setAttribute('rel', 'nofollow noopener');
+      btn.setAttribute('aria-label', '切换暗色模式');
+      /* 初值取「当前类」而不是再算一次 darkPref()：类才是这一帧真正画出来的状态。
+         syncDarkClass 之后统一改这一处，两边不会分叉。 */
+      btn.setAttribute('aria-pressed',
+        document.documentElement.classList.contains('qb-dark') ? 'true' : 'false');
       var icon = mk('i', null, '🌙');
       icon.id = 'qb-dark-icon';
+      /* 名称已由 aria-label 给出，别让读屏再念一遍 emoji */
+      icon.setAttribute('aria-hidden', 'true');
       btn.appendChild(icon);
       actions.appendChild(btn);
     }
@@ -1170,6 +1182,15 @@
       root.classList.remove('qb-dark');
       if (body) body.classList.remove('qb-dark');
     }
+    /* 语义状态和类同源（v7.52）：这里同时改 aria-pressed，否则「跟随系统」
+       那条路径只改了类、按钮还念着旧状态。按钮没建好（首次 dark.parse 早于顶栏）
+       时直接跳过，建好后 initDarkMode 会再同步一次。
+       仅对 <button> 设置：没重贴页首的旧站这里还是 <a>，aria-pressed 挂在 link 角色上
+       是无效属性，axe 会报「该角色不支持此属性」。 */
+    var btn = document.getElementById('qb-dark-toggle');
+    if (btn && btn.tagName === 'BUTTON') {
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
   }
   /* 手动选过没有：'1' 暗 / '0' 亮 / null 没选过。
      单独抽出来是因为「跟随系统」要判断这一项 —— 读者手动点过，就永远不该被系统改动。 */
@@ -1197,7 +1218,9 @@
     syncDarkClass(on);
     if (icon) icon.textContent = on ? '☀️' : '🌙';
     btn.addEventListener('click', function (e) {
-      e.preventDefault();
+      /* 兼容没重贴页首的旧站：那里这个节点还是 <a href="javascript:void(0)">。
+         新按钮不需要这行（type=button 本来就不会跳转），留着只为老字段不失灵。 */
+      if (btn.tagName === 'A') e.preventDefault();
       on = !on;
       syncDarkClass(on);
       if (icon) icon.textContent = on ? '☀️' : '🌙';

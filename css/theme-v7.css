@@ -1,6 +1,6 @@
 /* ============================================================
-   流苏主题 v7.51 · 2026-11-26
-   最近：小字对比度达标：--meta/--num 提到 AA 以上，层级改由字重承担（v7.51）
+   流苏主题 v7.52 · 2026-11-26
+   最近：暗色开关改为 button + aria-pressed，补焦点环（键盘可达）
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
    ------------------------------------------------------------
@@ -230,18 +230,29 @@ body.has-navbar { padding-top: 0 !important; margin-top: 0 !important; }
 /* ---------- 2. 自建顶栏（配合页首 HTML 使用） ---------- */
 
 /* 暗色模式开关（顶栏）
+   v7.52 起是 <button type="button" aria-pressed>：旧写法 <a href="javascript:void(0)">
+   在辅助技术里既不是链接也不是按钮，空格键也不响应。按钮自带边框、底色、内边距
+   与 font 简写，下面那几行是把它复位成「一个圆形图标」—— 少一行就会看到一个
+   灰底方块的浏览器默认按钮。
    注意：这里只能用 #qb-dark-toggle / .qb-dark-btn，绝对不能再写裸 .qb-dark。
    暗色状态本身叫 qb-dark，若按钮也用同名类，body 会被这条 width:36px/height:36px
    的规则压扁，整页布局直接塌陷（历史事故）。 */
 #qb-dark-toggle,
 .qb-dark-btn {
     display: flex; align-items: center; justify-content: center;
-    width: 36px; height: 36px; border-radius: 50%;
-    color: var(--body); font-size: 16px;
+    width: 36px; height: 36px;
+    padding: 0; border: 0; background: none;      /* 清掉 button 的原生外观 */
+    font: inherit; font-size: 16px;               /* font 简写会重置字号，故写在它后面 */
+    border-radius: 50%;
+    color: var(--body);
     cursor: pointer; transition: background .2s ease, color .2s ease;
 }
 #qb-dark-toggle:hover,
 .qb-dark-btn:hover { background: var(--accent-soft); color: var(--accent-deep); }
+/* 键盘焦点环：与主题色按钮同一档。鼠标点击不出现（:focus-visible 的语义），
+   否则每次点完开关都留一圈彩边。 */
+#qb-dark-toggle:focus-visible,
+.qb-dark-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 body.qb-dark #qb-dark-toggle,
 body.qb-dark .qb-dark-btn { color: var(--accent-deep); }
 body.qb-dark #qb-dark-toggle:hover,

@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.51 · 页首 HTML（全托管 · 通用版）
+<!-- 流苏主题 v7.52 · 页首 HTML（全托管 · 通用版）
      贴到「页首 HTML 代码」字段即可：样式和脚本都从 GitHub 仓库（jsDelivr，跟随 master）加载，不需要上传任何文件。
      配置留空就用你自己的博客信息；以后升级不用再动任何字段 —— 自动跟随作者最新版。 -->
 
@@ -69,7 +69,7 @@ window.LS_CONFIG = {
 })();
 </script>
 
-<div class="qb-nav" id="qb-nav" data-qb-pre="1"><div class="qb-nav-inner"><a class="qb-brand" href="/" data-qb-href="home"><span class="qb-logo" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width="7.4" stroke-linecap="round"><path d="M9.8 9.8 L22.2 22.2"/><path d="M22.2 9.8 L9.8 22.2"/></g><circle class="qb-logo-dot" cx="4.9" cy="27.1" r="3.1"/></svg></span><span class="qb-brand-text" data-qb-brand="1"></span></a><nav class="qb-links"><a href="/" data-qb-href="home">首页</a><a href="/" data-qb-href="archive">归档</a><a href="/" data-qb-href="categories">分类</a><a href="/" data-qb-href="tag">标签</a><a href="/" data-qb-href="rss" target="_blank" rel="noopener">RSS</a></nav><div class="qb-actions"><div class="qb-theme"><button type="button" class="qb-theme-btn" id="qb-theme-toggle" title="主题色" aria-label="切换主题色" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.4c3.5 3.7 6.1 6.7 6.1 9.9a6.1 6.1 0 0 1-12.2 0c0-3.2 2.6-6.2 6.1-9.9z"/><path d="M9.3 13.4a2.7 2.7 0 0 0 2.7 2.7" stroke-linecap="round"/></svg></button></div><a class="qb-dark-btn" id="qb-dark-toggle" href="javascript:void(0)" title="切换暗色模式" rel="nofollow noopener"><i id="qb-dark-icon">🌙</i></a></div></div></div>
+<div class="qb-nav" id="qb-nav" data-qb-pre="1"><div class="qb-nav-inner"><a class="qb-brand" href="/" data-qb-href="home"><span class="qb-logo" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width="7.4" stroke-linecap="round"><path d="M9.8 9.8 L22.2 22.2"/><path d="M22.2 9.8 L9.8 22.2"/></g><circle class="qb-logo-dot" cx="4.9" cy="27.1" r="3.1"/></svg></span><span class="qb-brand-text" data-qb-brand="1"></span></a><nav class="qb-links"><a href="/" data-qb-href="home">首页</a><a href="/" data-qb-href="archive">归档</a><a href="/" data-qb-href="categories">分类</a><a href="/" data-qb-href="tag">标签</a><a href="/" data-qb-href="rss" target="_blank" rel="noopener">RSS</a></nav><div class="qb-actions"><div class="qb-theme"><button type="button" class="qb-theme-btn" id="qb-theme-toggle" title="主题色" aria-label="切换主题色" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.4c3.5 3.7 6.1 6.7 6.1 9.9a6.1 6.1 0 0 1-12.2 0c0-3.2 2.6-6.2 6.1-9.9z"/><path d="M9.3 13.4a2.7 2.7 0 0 0 2.7 2.7" stroke-linecap="round"/></svg></button></div><button type="button" class="qb-dark-btn" id="qb-dark-toggle" aria-pressed="false" aria-label="切换暗色模式" title="切换暗色模式"><i id="qb-dark-icon" aria-hidden="true">🌙</i></button></div></div></div>
 
 <script>
 (function () {
@@ -163,9 +163,16 @@ window.LS_CONFIG = {
     if (mk && mk.parentNode) mk.parentNode.removeChild(mk);
   }
 
-  if (document.documentElement.classList.contains('qb-dark')) {
-    var ic = document.getElementById('qb-dark-icon');
-    if (ic) ic.textContent = '☀️';
+  /* 首帧状态：静态 HTML 只能写 aria-pressed="false"，而上面那段「首帧暗色」可能已经
+     给 <html> 挂上了 qb-dark。这里按类把语义补正，读屏才不会先念一遍「未按下」再纠正。
+     放在这一段（而不是等 document-theme.js）是有意的：jsDelivr 两个源全挂时，
+     本段仍然执行，开关的状态语义照样是对的。 */
+  var dkBt = document.getElementById('qb-dark-toggle');
+  if (dkBt) {
+    var dkOn = document.documentElement.classList.contains('qb-dark');
+    if (dkBt.tagName === 'BUTTON') dkBt.setAttribute('aria-pressed', dkOn ? 'true' : 'false');
+    var dkIc = document.getElementById('qb-dark-icon');
+    if (dkIc && dkOn) dkIc.textContent = '☀️';
   }
 })();
 </script>
@@ -174,7 +181,7 @@ window.LS_CONFIG = {
      为什么不用「到小时」的时间戳（v7.39~v7.42 的做法）：jsDelivr 对同一 URL 给浏览器
      7 天缓存，按小时换键等于每小时把这 7 天作废一次。实测 CSS 56890 B、JS 128519 B
      （压缩后约 41 KB），回访读者每过一个钟点就要重下一遍，弱网最吃亏。
-     现在按内容版本换：?v=7.51，只在发版时变。读者靠下面那次 ~0.3 KB 的版本探测
+     现在按内容版本换：?v=7.52，只在发版时变。读者靠下面那次 ~0.3 KB 的版本探测
      （dist/v.json）换代；探测到新版本只记下来，下一次进站（新开标签页 / 重开浏览器）
      才换键 —— 一次阅读里不会出现「新样式配旧脚本」。发版后最迟 1 小时 + 下一次进站
      生效；急着看就 Ctrl+F5（键只是缓存身份，字节永远是 @master 的最新版）。
@@ -195,7 +202,7 @@ window.LS_CONFIG = {
   var VJSON = 'https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@master/dist/v.json';
   /* 装这段时的版本，只给「从来没有记录过版本」的那一次访问用（第一次进站）。
      之后都以探测到的版本为准，所以这个值过期不影响正确性。 */
-  var BOOT = '7.51';
+  var BOOT = '7.52';
   var K_VER = 'qb-asset-ver', K_SESS = 'qb-sess', K_CHK = 'qb-asset-chk';
   var KEY = 'qb-src-fail', TTL = 3600000, CHK_TTL = 3600000;
   var head = document.head || document.documentElement;
