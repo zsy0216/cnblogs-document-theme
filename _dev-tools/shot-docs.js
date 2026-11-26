@@ -129,8 +129,12 @@ async function ready(page) {
      两张等高（780x1360）才好并排 —— 等高比「裁到最紧」重要，差一截会显得散。
      宽高比从 2.16 降到 1.74。
      改这两个数之前先量一下：列表页第二条卡片的下边界在 CSS y≈680。 */
-  const CLIP_LIST = { x: 0, y: 0, width: 390, height: 680 };
-  const CLIP_MENU = { x: 0, y: 0, width: 390, height: 680 };
+  /* 裁到整屏（v7.55 起不再裁 680）。
+     原来裁 680 是为了「README 里别太占位」，但抽屉的搜索区是吸底的（v7.55）：
+     390x844 的视口里它落在 y≈784，680 的裁切正好把它切掉 —— 截出来的抽屉
+     看起来跟没做这个功能一样。两张仍等高（780x1688），并排照样齐。 */
+  const CLIP_LIST = { x: 0, y: 0, width: 390, height: 844 };
+  const CLIP_MENU = { x: 0, y: 0, width: 390, height: 844 };
 
   await m.screenshot({ path: path.join(OUT, 'mobile-v7.png'), clip: CLIP_LIST });
   console.log('  ✓ mobile-v7.png');

@@ -1,6 +1,6 @@
 /* ============================================================
-   流苏主题 v7.54 · 2026-11-26
-   最近：移动端抽屉改用 inert + 焦点陷阱，关闭回焦触发按钮
+   流苏主题 v7.55 · 2026-11-26
+   最近：窄屏右栏替代入口：抽屉内搜索 + 文章页公告折叠块
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
    ------------------------------------------------------------
@@ -1002,26 +1002,97 @@ html.qb-arc-page #mainContent .entrylist {
 
 /* 由 LS_CONFIG.notice 渲染的公告（v7.2 起博客园「公告」字段可留空）：
    颜色全部走变量，暗色模式自动跟随，不必再在正文里写死 #4b5563 这类色值 */
-#qb-notice { font-size: 13px; line-height: 1.85; color: var(--body); }
-#qb-notice p { margin: 0 0 10px; }
-#qb-notice p:last-child { margin-bottom: 0; }
+/* 选择器都带一份 .qb-notice-fold-body：窄屏正文上方的折叠块装的是同一份
+   公告克隆（v7.55），克隆去掉了 id，只能靠 class 认领这套排版 */
+#qb-notice,
+.qb-notice-fold-body { font-size: 13px; line-height: 1.85; color: var(--body); }
+#qb-notice p,
+.qb-notice-fold-body p { margin: 0 0 10px; }
+#qb-notice p:last-child,
+.qb-notice-fold-body p:last-child { margin-bottom: 0; }
 #qb-notice b,
-#qb-notice strong { color: var(--ink); font-weight: 600; }
-#qb-notice a { color: var(--accent); text-decoration: none; }
-#qb-notice a:hover { color: var(--accent-deep); text-decoration: underline; }
-#qb-notice .qb-notice-tip {
+.qb-notice-fold-body b,
+#qb-notice strong,
+.qb-notice-fold-body strong { color: var(--ink); font-weight: 600; }
+#qb-notice a,
+.qb-notice-fold-body a { color: var(--accent); text-decoration: none; }
+#qb-notice a:hover,
+.qb-notice-fold-body a:hover { color: var(--accent-deep); text-decoration: underline; }
+#qb-notice .qb-notice-tip,
+.qb-notice-fold-body .qb-notice-tip {
     padding: 10px 12px;
     background: var(--accent-soft);
     border-radius: var(--radius-sm);
     color: var(--body);
 }
-#qb-notice .qb-notice-links {
+#qb-notice .qb-notice-links,
+.qb-notice-fold-body .qb-notice-links {
     margin: 0;
     padding-top: 10px;
     border-top: 1px solid var(--line);
     font-size: 12.5px;
 }
-#qb-notice .qb-notice-links a { margin-right: 12px; }
+#qb-notice .qb-notice-links a,
+.qb-notice-fold-body .qb-notice-links a { margin-right: 12px; }
+
+/* ---------- 窄屏公告折叠块（v7.55，由页脚脚本 0d 建） ----------
+   ≤1024px 右栏整列隐藏，公告跟着消失。窄屏改在正文上方给一个默认收起的
+   <details>：想看的点开，不看的只占一行，不挤首屏。
+   桌面不出现 —— 右栏已经有公告卡，正文上方再来一份就是重复。
+
+   为什么用 <details> 而不是自建折叠：键盘 Enter/Space、读屏的展开/收起状态、
+   浏览器内查找（Ctrl+F 命中时会自动展开）全是原生的，自己写要补一堆。 */
+.qb-notice-fold { display: none; }
+@media screen and (max-width: 1024px) {
+    .qb-notice-fold {
+        display: block;
+        margin: 0 0 14px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--card);
+    }
+    .qb-notice-fold-hd {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 11px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--ink);
+        cursor: pointer;
+        list-style: none;
+        -webkit-tap-highlight-color: transparent;
+    }
+    .qb-notice-fold-hd::-webkit-details-marker { display: none; }
+    .qb-notice-fold-hd svg {
+        flex: 0 0 14px;
+        width: 14px;
+        height: 14px;
+        margin-left: auto;
+        color: var(--meta);
+        transition: transform .18s ease;
+    }
+    .qb-notice-fold[open] .qb-notice-fold-hd svg { transform: rotate(180deg); }
+    /* 焦点环画在块内（offset 负值）：summary 贴着圆角，外扩会被父级的 overflow 裁掉 */
+    .qb-notice-fold-hd:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+        border-radius: var(--radius);
+    }
+    .qb-notice-fold-body {
+        padding: 12px 14px 13px;
+        border-top: 1px solid var(--line);
+    }
+    /* 公告里带图时别撑破卡片（正文那套 max-width 管不到这里） */
+    .qb-notice-fold-body img {
+        max-width: 100%;
+        height: auto;
+        border-radius: var(--radius-sm);
+    }
+}
+@media print {
+    .qb-notice-fold { display: none; }
+}
 /* 侧栏还没渲染好时，公告临时挂在右栏面板里，面板自带内边距，这里补一层上间距 */
 .qb-panel > #qb-notice { padding: 2px 2px 2px; }
 #sidebar_news a { color: var(--accent-deep); }
@@ -2632,6 +2703,43 @@ body.qb-dark #cnblogs_post_body img:hover {
     /* 两栏时右栏让位，只留左侧目录 + 正文 */
 /*! imp:layout | 桌面给侧栏设了 display:flex，窄屏隐藏要压过它 */
     #sideBarMain, #blog-calendar { display: none !important; }
+
+    /* 汉堡与抽屉接手右栏的搜索入口（v7.55）。
+       断点必须与上面「右栏隐藏」同一条：右栏消失的地方，就是抽屉接管的地方。
+       只藏到 860 会留下一段 861~1024 的空洞 —— 菜单还完整显示（实测 517px 内容
+       在 1024/900 都不溢出），但公告与搜索没有任何入口。
+       菜单让位给汉堡：抽屉里既能放全部导航，又能放搜索，比横滑菜单更省顶栏空间。 */
+    .qb-links {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+    }
+    .qb-links::-webkit-scrollbar { display: none; }
+    /* 抽屉建好后（html.qb-mnav）让位给汉堡按钮；没建好就继续横滑 */
+    html.qb-mnav .qb-links { display: none; }
+    html.qb-mnav .qb-burger {
+        flex: 0 0 36px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--card);
+        color: var(--ink);
+        cursor: pointer;
+    }
+    .qb-burger svg { width: 18px; height: 18px; }
+    /* 三个外观按钮都不能被横向滑动的菜单挤小 */
+    #qb-dark-toggle { flex: 0 0 36px; }
+    #qb-theme-toggle { flex: 0 0 36px; }
+    .qb-theme { flex: 0 0 36px; }
+    /* 面板贴着按钮右缘会离屏幕边只剩 14px，这里往回带一点，六颗色点在小屏也放得下 */
+    .qb-theme-pop { right: -4px; gap: 8px; padding: 9px 11px; }
 }
 @media screen and (max-width: 860px) {
 /*! imp:layout | 桌面是 grid，窄屏改纵向 flex 要压过同一 id 的 display */
@@ -2682,37 +2790,8 @@ body.qb-dark #cnblogs_post_body img:hover {
     .qb-nav { min-height: 52px; }
     .qb-brand { gap: 7px; font-size: 15px; }
     .qb-logo { width: 24px; height: 24px; flex: 0 0 24px; }
-    .qb-links {
-        flex: 1 1 auto;
-        min-width: 0;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        scrollbar-width: none;
-    }
-    .qb-links::-webkit-scrollbar { display: none; }
-    /* 抽屉建好后（html.qb-mnav）让位给汉堡按钮；没建好就继续横滑 */
-    html.qb-mnav .qb-links { display: none; }
-    html.qb-mnav .qb-burger {
-        flex: 0 0 36px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 36px;
-        height: 36px;
-        padding: 0;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        background: var(--card);
-        color: var(--ink);
-        cursor: pointer;
-    }
-    .qb-burger svg { width: 18px; height: 18px; }
-    #qb-dark-toggle { flex: 0 0 36px; }
-    /* 两个外观按钮都不能被横向滑动的菜单挤小 */
-    #qb-theme-toggle { flex: 0 0 36px; }
-    .qb-theme { flex: 0 0 36px; }
-    /* 面板贴着按钮右缘会离屏幕边只剩 14px，这里往回带一点，六颗色点在小屏也放得下 */
-    .qb-theme-pop { right: -4px; gap: 8px; padding: 9px 11px; }
+    /* 菜单横滑、汉堡让位、按钮防挤压这几条已上移到 1024 断点（v7.55）：
+       它们要跟「右栏隐藏」同步，留在这里会漏掉 861~1024。 */
 }
 
 /* ---------- 11. 移动端目录抽屉（v7.21，由页脚脚本 7.1 建） ----------
@@ -2903,6 +2982,79 @@ html.qb-mtoc-lock body { overflow: hidden !important; }
     background: var(--accent-soft);
     color: var(--accent-deep);
     font-weight: 600;
+}
+/* 抽屉底部的站内搜索（v7.55）。
+   ≤1024px 右栏整列隐藏，搜索框跟着没了；抽屉里补一份克隆。
+   结构照搬园方的 #sidebar_search_box（读者换成别的搜索源也不用改这里的代码），
+   只把输入框拉满、按钮定宽 —— 园方给的是固定 px 宽，300px 的抽屉里塞不下。 */
+.qb-mmenu-search {
+    flex: 0 0 auto;
+    padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line);
+}
+.qb-mmenu-search-in {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.qb-mmenu-search-in input[type="text"],
+.qb-mmenu-search-in input[type="search"],
+.qb-mmenu-search-in input:not([type]) {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    height: 34px;
+    box-sizing: border-box;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+    font-family: var(--font);
+    font-size: 13px;
+    color: var(--ink);
+}
+.qb-mmenu-search-in input[type="text"]:focus,
+.qb-mmenu-search-in input[type="search"]:focus,
+.qb-mmenu-search-in input:not([type]):focus {
+    border-color: var(--accent);
+    outline: none;
+}
+.qb-mmenu-search-in input[type="text"]:focus-visible,
+.qb-mmenu-search-in input[type="search"]:focus-visible,
+.qb-mmenu-search-in input:not([type]):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+.qb-mmenu-search-in input[type="button"],
+.qb-mmenu-search-in input[type="submit"],
+.qb-mmenu-search-in button,
+.qb-mmenu-search-in a {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 34px;
+    padding: 0 12px;
+    box-sizing: border-box;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--accent-soft);
+    font-family: var(--font);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent-deep);
+    text-decoration: none;
+    max-width: 46%;
+    overflow: hidden;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.qb-mmenu-search-in input[type="button"]:hover,
+.qb-mmenu-search-in input[type="submit"]:hover,
+.qb-mmenu-search-in button:hover,
+.qb-mmenu-search-in a:hover {
+    border-color: var(--accent);
+    color: var(--accent);
 }
 /*! imp:guard | 导航抽屉锁背景滚动，与目录抽屉同一套理由 */
 html.qb-mmenu-lock,

@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.54 · 2026-11-26 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.55 · 2026-11-26 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.54 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.55 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -446,6 +446,59 @@
     bd.innerHTML = html;
     panel.appendChild(bd);
     right.insertBefore(panel, right.firstChild);
+  }
+
+  /* ============ 0d. 窄屏公告折叠块（v7.55） ============
+     ≤1024px 右栏整列隐藏，公告跟着没了。窄屏改在正文上方给一个默认收起的块：
+     想看的点开，不看的只占一行，不挤首屏。列表页不加 —— 首页/归档/标签页的
+     首屏要留给文章列表，公告在这里没有「必须看见」的理由。
+
+     数据源优先 #qb-notice（本主题按 LS_CONFIG.notice 渲染的那份），
+     退回 #blog-news（博客园后台「公告」字段）。后者里面混着 #profile_block，
+     那是「关于我」不是公告，搬进正文上方会显得莫名其妙，删掉。 */
+  function initNoticeFold() {
+    if (document.getElementById('qb-notice-fold')) return;
+    if (CFG.notice && CFG.notice.show === false) return;
+    var detail = document.getElementById('post_detail');
+    if (!detail) return;
+    var body = detail.querySelector('.postBody');
+    if (!body || !body.parentNode) return;
+
+    var src = document.getElementById('qb-notice') || document.getElementById('blog-news');
+    if (!src) return;
+
+    var clone = src.cloneNode(true);
+    clone.removeAttribute('id');
+    var junk = clone.querySelectorAll('#profile_block, script, .follow-tip');
+    for (var i = 0; i < junk.length; i++) {
+      if (junk[i].parentNode) junk[i].parentNode.removeChild(junk[i]);
+    }
+    /* 克隆进来的 id 一律抹掉：公告正文里若带 id，和侧栏那份就撞了 */
+    var ids = clone.querySelectorAll('[id]');
+    for (var k = 0; k < ids.length; k++) ids[k].removeAttribute('id');
+    if (!clone.textContent.replace(/\s/g, '') && !clone.querySelector('img')) return;
+
+    var fold = document.createElement('details');
+    fold.className = 'qb-notice-fold';
+    fold.id = 'qb-notice-fold';
+
+    var sum = document.createElement('summary');
+    sum.className = 'qb-notice-fold-hd';
+    var span = document.createElement('span');
+    span.textContent = (CFG.notice && CFG.notice.title) || '公告';
+    sum.appendChild(span);
+    sum.insertAdjacentHTML('beforeend',
+      '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M4 6l4 4 4-4"/></svg>');
+
+    var box = document.createElement('div');
+    box.className = 'qb-notice-fold-body';
+    while (clone.firstChild) box.appendChild(clone.firstChild);
+
+    fold.appendChild(sum);
+    fold.appendChild(box);
+    body.parentNode.insertBefore(fold, body);
   }
 
   /* 1. 详情页：正文标题 -> 文章目录 */
@@ -2336,18 +2389,108 @@
 
      只在抽屉真建好后给 <html> 挂 qb-mnav，CSS 才据此隐藏横滑菜单：
      脚本没跑（或建抽屉条件不满足）时保持横滑，至少还有导航入口。 */
+  /* ============ 7.0b 抽屉里的搜索（v7.55） ============
+     ≤1024px 右栏整列隐藏，侧栏的搜索框跟着没了。克隆一份放进导航抽屉底部。
+
+     不自己拼搜索 URL：园方这个控件可能接谷歌、接站内 zzk，读者也可能换过。
+     提交时把关键词写回**原输入框**、再点**原按钮**，复用它自己那套逻辑 ——
+     猜 URL 规则迟早猜错，写回原节点则是永远对。
+
+     克隆前把内联事件摘干净：园方的 onclick 里写死读 #google_q（原输入框），
+     点在克隆按钮上只会搜到空串。 */
+  function searchSource() {
+    var box = document.getElementById('sidebar_search_box');
+    if (!box) return null;
+    var input = box.querySelector('input[type="text"], input[type="search"], input:not([type])');
+    if (!input) return null;
+    return { box: box, input: input };
+  }
+
+  function attachDrawerSearch() {
+    var panel = document.querySelector('#qb-mmenu .qb-mmenu-panel');
+    if (!panel || panel.querySelector('.qb-mmenu-search')) return;
+    var src = searchSource();
+    if (!src) return;
+
+    var wrap = mk('div', 'qb-mmenu-search');
+    var row = mk('div', 'qb-mmenu-search-in');
+
+    var clone = src.box.cloneNode(true);
+    clone.removeAttribute('id');
+    var tagged = clone.querySelectorAll('[id]');
+    for (var i = 0; i < tagged.length; i++) tagged[i].removeAttribute('id');
+    var ev = clone.querySelectorAll('[onclick],[onkeydown],[onkeypress],[onkeyup]');
+    for (var j = 0; j < ev.length; j++) {
+      ev[j].removeAttribute('onclick');
+      ev[j].removeAttribute('onkeydown');
+      ev[j].removeAttribute('onkeypress');
+      ev[j].removeAttribute('onkeyup');
+    }
+    /* 把克隆的子节点摊平进 flex 行，别留一层 div —— 否则 input 与按钮
+       不参与这条 flex，园方的固定 px 宽会照搬过来，抽屉里直接溢出 */
+    while (clone.firstChild) {
+      var nd = clone.firstChild;
+      if (nd.nodeType === 3 && !nd.nodeValue.replace(/\s|&nbsp;/g, '')) {
+        clone.removeChild(nd);
+        continue;
+      }
+      row.appendChild(nd);
+    }
+
+    var input = row.querySelector('input[type="text"], input[type="search"], input:not([type])');
+    if (!input) return;
+    input.setAttribute('aria-label', '搜索本站');
+    if (!input.getAttribute('placeholder')) input.setAttribute('placeholder', '搜索本站…');
+
+    var btn = row.querySelector('input[type="button"], input[type="submit"], button, a');
+    var origBtn = src.box.querySelector('input[type="button"], input[type="submit"], button, a[onclick]');
+
+    function go(e) {
+      if (e) e.preventDefault();
+      var q = (input.value || '').replace(/^\s+|\s+$/g, '');
+      if (!q) { try { input.focus(); } catch (err) {} return; }
+      src.input.value = q;
+      if (origBtn) { origBtn.click(); return; }
+      if (typeof window.google_go === 'function') { window.google_go(); return; }
+      /* 连按钮都没有：补一个带 keyCode 的 Enter 给原输入框（园方 onkeydown 认这个） */
+      try {
+        var kd = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+        try {
+          Object.defineProperty(kd, 'keyCode', { get: function () { return 13; } });
+          Object.defineProperty(kd, 'which', { get: function () { return 13; } });
+        } catch (err2) { /* 老引擎不支持就只靠 google_go */ }
+        src.input.dispatchEvent(kd);
+      } catch (err3) {
+        try { src.input.focus(); } catch (err4) {}
+      }
+    }
+
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.keyCode === 13) go(e);
+    });
+    if (btn) btn.addEventListener('click', go);
+    /* 有的模板把搜索包成 <form>：克隆过来的表单不能被原生提交，
+       否则回车会整页刷新到 form 的 action，我们写回原框那一步白做 */
+    var f = row.querySelector('form');
+    if (f) f.addEventListener('submit', function (e) { e.preventDefault(); go(); });
+
+    wrap.appendChild(row);
+    panel.appendChild(wrap);
+  }
+
   function initMobileMenu() {
     var links = document.querySelector('.qb-links');
     var inner = document.querySelector('.qb-nav-inner');
     var actions = document.querySelector('.qb-actions');
-    if (!links || !inner || document.getElementById('qb-mmenu')) return;
-    var items = [].slice.call(links.querySelectorAll('a'));
-    if (!items.length) return;
+    if (!inner || document.getElementById('qb-mmenu')) return;
+    var items = links ? [].slice.call(links.querySelectorAll('a')) : [];
+    /* 没有导航项也要建：只要侧栏有搜索框，抽屉就是 ≤1024px 唯一的搜索入口 */
+    if (!items.length && !searchSource()) return;
 
     var btn = mk('button', 'qb-burger');
     btn.type = 'button';
     btn.id = 'qb-burger';
-    btn.setAttribute('aria-label', '打开导航菜单');
+    btn.setAttribute('aria-label', items.length ? '打开导航菜单' : '打开搜索');
     btn.setAttribute('aria-expanded', 'false');
     btn.innerHTML =
       '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" ' +
@@ -2367,7 +2510,7 @@
     var panel = mk('div', 'qb-mmenu-panel');
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'true');
-    panel.setAttribute('aria-label', '站点导航');
+    panel.setAttribute('aria-label', items.length ? '站点导航' : '搜索');
 
     var hd = mk('div', 'qb-mmenu-hd');
     hd.appendChild(mk('span', 'qb-mmenu-title', '导航'));
@@ -2378,21 +2521,26 @@
       'stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>';
     hd.appendChild(x);
 
-    var list = mk('ul', 'qb-mmenu-list');
-    items.forEach(function (src) {
-      var li = mk('li');
-      var a = mk('a', src.className || null, src.textContent);
-      a.href = src.href;
-      if (src.target) { a.target = src.target; a.rel = 'noopener'; }
-      li.appendChild(a);
-      list.appendChild(li);
-    });
+    var list = null;
+    if (items.length) {
+      list = mk('ul', 'qb-mmenu-list');
+      items.forEach(function (src) {
+        var li = mk('li');
+        var a = mk('a', src.className || null, src.textContent);
+        a.href = src.href;
+        if (src.target) { a.target = src.target; a.rel = 'noopener'; }
+        li.appendChild(a);
+        list.appendChild(li);
+      });
+    }
 
     panel.appendChild(hd);
-    panel.appendChild(list);
+    if (list) panel.appendChild(list);
     root.appendChild(mask);
     root.appendChild(panel);
     document.body.appendChild(root);
+    /* 搜索放在导航列表之后（抽屉底部），并允许侧栏晚到：syncSide 会再调一次 */
+    attachDrawerSearch();
 
     function open() {
       btn.setAttribute('aria-expanded', 'true');
@@ -2412,7 +2560,7 @@
     mask.addEventListener('click', function () { close(); });
     x.addEventListener('click', function () { close(); });
     root.addEventListener('keydown', dr.onKeydown);
-    list.addEventListener('click', function (e) {
+    if (list) list.addEventListener('click', function (e) {
       var a = e.target.closest ? e.target.closest('a') : null;
       if (!a) return;
       var href = a.getAttribute('href') || '';
@@ -2429,8 +2577,9 @@
       if (e.key === 'Escape') close();
     });
     /* 转到桌面宽度时抽屉被 CSS 藏起来了，滚动锁必须一起解开；
-       汉堡按钮也一起 display:none，焦点无处可回 */
-    var mq = window.matchMedia('(max-width: 860px)');
+       汉堡按钮也一起 display:none，焦点无处可回。
+       断点与 CSS 的汉堡显示断点必须一致（v7.55 起都是 1024） */
+    var mq = window.matchMedia('(max-width: 1024px)');
     var onMq = function () { if (!mq.matches) close({ to: null }); };
     if (mq.addEventListener) mq.addEventListener('change', onMq);
     else if (mq.addListener) mq.addListener(onMq);
@@ -3296,6 +3445,11 @@
     moveSideWidgets();
     watchSideColumn();
     renderNotice();
+    /* 两处都依赖右栏：公告折叠块要等 renderNotice 建出 #qb-notice，
+       抽屉里的搜索要等园方把 #sidebar_search_box 填出来。
+       两者都幂等，侧栏晚到时这里会补上。 */
+    safe('fold', initNoticeFold);
+    safe('msearch', attachDrawerSearch);
     /* 侧栏比脚本晚到时补建归档；已经回退过也能在这里自愈。
        syncArchiveNav 一起补：否则顶栏「归档」还停在该死的旧月份上 */
     retryFullArchive(left);
