@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.59 · 2026-11-26 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.61 · 2026-11-26 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -1159,8 +1159,74 @@ buildReadTime(body);
 buildAnchors(body);
 buildCopyright(body);
 }
-var CAT_KEY = 'qb-cats-v1:';
-var CAT_FAIL_KEY = 'qb-cats-fail-v1:';
+var STORE_VER = 1;
+var STORE = {
+reg: {},
+register: function (prefix, ver, ttl) {
+STORE.reg[prefix] = { ver: ver, ttl: ttl };
+return prefix;
+},
+set: function (key, data) {
+var info = STORE.matchInfo(key);
+try {
+localStorage.setItem(key, JSON.stringify({
+v: info ? info.ver : STORE_VER,
+t: Date.now(),
+d: data
+}));
+} catch (e) { }
+},
+get: function (key) {
+var o = null;
+try { o = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { o = null; }
+if (!o || !o.t) return null;
+var info = STORE.matchInfo(key);
+if (info && (Date.now() - o.t > info.ttl || Date.now() - o.t < 0)) {
+try { localStorage.removeItem(key); } catch (e) {}
+return null;
+}
+return o.d;
+},
+del: function (key) {
+try { localStorage.removeItem(key); } catch (e) {}
+},
+matchInfo: function (key) {
+for (var p in STORE.reg) {
+if (Object.prototype.hasOwnProperty.call(STORE.reg, p) && key.indexOf(p) === 0) {
+return STORE.reg[p];
+}
+}
+return null;
+}
+};
+var STORE_GCCED = false;
+function gcStore() {
+if (STORE_GCCED) return;
+STORE_GCCED = true;
+try {
+var i, k;
+for (i = localStorage.length - 1; i >= 0; i--) {
+k = localStorage.key(i);
+if (!k || k.indexOf('qb-') !== 0) continue;
+var info = STORE.matchInfo(k);
+if (!info) continue;
+var o = null;
+try { o = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { o = null; }
+if (!o || !o.t) { STORE.del(k); continue; }
+if (Date.now() - o.t > info.ttl || Date.now() - o.t < 0) STORE.del(k);
+}
+var deadPrefix = ['qb-cats-v1:', 'qb-cats-fail-v1:'];
+for (i = localStorage.length - 1; i >= 0; i--) {
+k = localStorage.key(i);
+if (!k) continue;
+for (var j = 0; j < deadPrefix.length; j++) {
+if (k.indexOf(deadPrefix[j]) === 0) STORE.del(k);
+}
+}
+} catch (e) { }
+}
+var CAT_KEY = STORE.register('qb-cats-v2:', 2, 7 * 24 * 3600 * 1000);
+var CAT_FAIL_KEY = 'qb-cats-fail-v2:';
 var CAT_TTL = 7 * 24 * 3600 * 1000;
 var CAT_FAIL_TTL = 3600 * 1000;
 var TAXO = { list: null, pending: false, done: false, waiters: [] };
@@ -1171,17 +1237,12 @@ function catFailKey() {
 return CAT_FAIL_KEY + location.host + (APP ? '/' + APP : '');
 }
 function readCats() {
-try {
-var o = JSON.parse(localStorage.getItem(catStoreKey()) || 'null');
-if (!o || !o.t || !(o.list instanceof Array) || !o.list.length) return null;
-if (Math.abs(Date.now() - o.t) > CAT_TTL) return null;
-return o.list;
-} catch (e) { return null; }
+var list = STORE.get(catStoreKey());
+if (!(list instanceof Array) || !list.length) return null;
+return list;
 }
 function writeCats(list) {
-try {
-localStorage.setItem(catStoreKey(), JSON.stringify({ t: Date.now(), list: list }));
-} catch (e) { }
+STORE.set(catStoreKey(), list);
 }
 function catFailAge() {
 try {
@@ -1832,6 +1893,7 @@ if (mq.addEventListener) mq.addEventListener('change', onMq);
 else if (mq.addListener) mq.addListener(onMq);
 document.documentElement.classList.add('qb-mnav');
 }
+var POS_PREFIX = STORE.register('qb-pos:', 1, 7 * 864e5);
 function posKey() { return 'qb-pos:' + location.pathname; }
 var posPruned = false;
 function prunePos() {
@@ -1850,7 +1912,7 @@ try { t = (JSON.parse(localStorage.getItem(key)) || {}).t || 0; } catch (e) { t 
 return { k: key, t: t };
 }).sort(function (a, b) { return a.t - b.t; })
 .slice(0, keys.length - 40)
-.forEach(function (it) { localStorage.removeItem(it.k); });
+.forEach(function (it) { STORE.del(it.k); });
 } catch (e) { }
 }
 function savePos() {
@@ -1859,12 +1921,8 @@ try {
 var max = document.documentElement.scrollHeight - window.innerHeight;
 if (max < 1200) return;
 var y = window.pageYOffset;
-if (y < 300) { localStorage.removeItem(posKey()); return; }
-localStorage.setItem(posKey(), JSON.stringify({
-y: Math.round(y),
-h: Math.round(max),
-t: Date.now()
-}));
+if (y < 300) { STORE.del(posKey()); return; }
+STORE.set(posKey(), { y: Math.round(y), h: Math.round(max) });
 prunePos();
 } catch (e) { }
 }
@@ -1880,15 +1938,8 @@ document.addEventListener('visibilitychange', function () {
 if (document.visibilityState === 'hidden') savePos();
 });
 if (location.hash) return;
-var d = null;
-try {
-d = JSON.parse(localStorage.getItem(posKey()) || 'null');
-} catch (e) { d = null; }
-if (!d || !d.y || !d.t) return;
-if (Date.now() - d.t > 7 * 864e5) {
-try { localStorage.removeItem(posKey()); } catch (e) {}
-return;
-}
+var d = STORE.get(posKey());
+if (!d || !d.y) return;
 if (d.y < 500) return;
 function restore() {
 if (window.pageYOffset > 120) return;
@@ -1899,7 +1950,7 @@ if (y < 400) return;
 window.scrollTo(0, y);
 showToast('已回到上次阅读的位置', '回到开头', function () {
 window.scrollTo({ top: 0, behavior: 'smooth' });
-try { localStorage.removeItem(posKey()); } catch (e) {}
+STORE.del(posKey());
 });
 }
 if (document.readyState === 'complete') {
@@ -2551,6 +2602,7 @@ function safe(name, fn) {
 try { return fn(); } catch (e) { qbFail(name, e); return undefined; }
 }
 function boot() {
+safe('store.gc', gcStore);
 safe('nav', hoistNav);
 safe('h1', ensurePageH1);
 safe('split', splitDayGroups);

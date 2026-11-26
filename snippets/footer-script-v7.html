@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.59 · 2026-11-26 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.61 · 2026-11-26 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.59 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.61 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -1752,6 +1752,106 @@
     buildCopyright(body);
   }
 
+  /* ============ 6.8.5 本地存储统一工具（v7.60） ============
+     主题散落着五六种 localStorage 键（暗色 / 主题色 / 分类缓存 / 分类失败负缓存 /
+     续读位置 / 归档缓存），各自写自己的过期判断，过期了还不一定删 —— 键越堆越多。
+     这里收一个统一入口：新键一律带「版本 + 时间戳 + 数据」三件套，读的时候过期自动删，
+     启动时 gcStore() 再整体清一遍过期键和已知的旧前缀。
+
+     两条硬边界（别越界）：
+       1) 用户偏好键（qb-dark / qb-theme）不归这里管 —— 它们是「读者的选择」，
+          没有过期可言，套 TTL 会在读者下次进站时把他的暗色 / 主题色偷偷清掉。
+       2) 这里只做「TTL 到期清理」和「旧前缀迁移清理」，不做容量配额（localStorage
+          5MB 足够，真满了 setItem 抛错，各调用点已有 try/catch 静默降级）。
+
+     写入结构统一为 { v: 版本号, t: 写入时刻, d: 数据 }。读时校验 v 与 TTL，
+     对不上或过期就删除并返回 null —— 不用靠调用方记得删。 */
+  var STORE_VER = 1;
+  var STORE = {
+    /* 各键的元信息：前缀 → { ver, ttl }。gcStore 靠它判定「哪些过期键该删」。
+       ttl 单位毫秒；ver 用于「升版时连同旧前缀一起清」。 */
+    reg: {},
+
+    /* 登记一个前缀：ver 变了，旧前缀会被 gc 清掉。 */
+    register: function (prefix, ver, ttl) {
+      STORE.reg[prefix] = { ver: ver, ttl: ttl };
+      return prefix;
+    },
+
+    set: function (key, data) {
+      var info = STORE.matchInfo(key);
+      try {
+        localStorage.setItem(key, JSON.stringify({
+          v: info ? info.ver : STORE_VER,
+          t: Date.now(),
+          d: data
+        }));
+      } catch (e) { /* 隐私模式 / 配额满：不缓存，不影响本次渲染 */ }
+    },
+
+    get: function (key) {
+      var o = null;
+      try { o = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { o = null; }
+      if (!o || !o.t) return null;
+      var info = STORE.matchInfo(key);
+      /* 过期（含未来时间戳，脏记录）就删掉并当没缓存 */
+      if (info && (Date.now() - o.t > info.ttl || Date.now() - o.t < 0)) {
+        try { localStorage.removeItem(key); } catch (e) {}
+        return null;
+      }
+      return o.d;
+    },
+
+    del: function (key) {
+      try { localStorage.removeItem(key); } catch (e) {}
+    },
+
+    /* 前缀命中登记表：'qb-cats-v2:host/app' → 找 'qb-cats-v2:' */
+    matchInfo: function (key) {
+      for (var p in STORE.reg) {
+        if (Object.prototype.hasOwnProperty.call(STORE.reg, p) && key.indexOf(p) === 0) {
+          return STORE.reg[p];
+        }
+      }
+      return null;
+    }
+  };
+
+  /* 启动清理：删两类东西 ——
+       · 已登记前缀下、TTL 到期的键（不用等它被读到才删）；
+       · 已知的旧前缀 / 旧版本（历史遗留，升级后永远不会再被读到，留着一辈子占地方）。
+     幂等，读不到 localStorage（隐私模式）时静默跳过。 */
+  var STORE_GCCED = false;
+  function gcStore() {
+    if (STORE_GCCED) return;
+    STORE_GCCED = true;
+    try {
+      var i, k;
+      /* 遍历中会删键，localStorage.length 会实时缩小 —— 正序遍历删掉 i 处的键后，
+         后面的键整体前移一位，i++ 会跳过紧邻的那个。倒序遍历从尾部开始删，
+         前面的键索引不受影响，才不会漏。两个循环都用倒序。 */
+      for (i = localStorage.length - 1; i >= 0; i--) {
+        k = localStorage.key(i);
+        if (!k || k.indexOf('qb-') !== 0) continue;
+        var info = STORE.matchInfo(k);
+        if (!info) continue;
+        var o = null;
+        try { o = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { o = null; }
+        if (!o || !o.t) { STORE.del(k); continue; }
+        if (Date.now() - o.t > info.ttl || Date.now() - o.t < 0) STORE.del(k);
+      }
+      /* 旧前缀：升级时留下的死键，直接按前缀抹掉 */
+      var deadPrefix = ['qb-cats-v1:', 'qb-cats-fail-v1:'];
+      for (i = localStorage.length - 1; i >= 0; i--) {
+        k = localStorage.key(i);
+        if (!k) continue;
+        for (var j = 0; j < deadPrefix.length; j++) {
+          if (k.indexOf(deadPrefix[j]) === 0) STORE.del(k);
+        }
+      }
+    } catch (e) { /* 隐私模式 / Object.keys 受限：静默放弃，清理只是顺手 */ }
+  }
+
   /* ============ 6.9 分类与标签（v7.25） ============
      数据现实（2026-11-17 curl 实测这套模板，别照别的皮肤的经验写）：
        · 列表页 .day 只有 postTitle / postCon / postDesc，一个分类链接都没有；
@@ -1767,8 +1867,12 @@
      这条临时判据占位，名单到了再按名字复核 —— 后台改过「关键字」设置时能自动纠正回来。
      抓不到（403 / 404 / 被拦 / 解析不出条目）时另存一条 1 小时的失败标记：标记有效期内
      直接降级成「只显示标签、不建筛选条」，不再为每次进站重复打这个必挂的请求。 */
-  var CAT_KEY = 'qb-cats-v1:';
-  var CAT_FAIL_KEY = 'qb-cats-fail-v1:';
+  /* v7.60：分类名单升到 v2 前缀，走统一存储工具（带版本 + TTL，过期自动删）；
+     v1 前缀由 gcStore 在启动时统一清掉。失败负缓存保持裸时间戳、独立过期逻辑
+     （catFailAge 里已做过期删除），不登记进 reg —— 它要的是「距离失败多久」而不是
+     数据，套统一结构反而不自然。 */
+  var CAT_KEY = STORE.register('qb-cats-v2:', 2, 7 * 24 * 3600 * 1000);
+  var CAT_FAIL_KEY = 'qb-cats-fail-v2:';
   var CAT_TTL = 7 * 24 * 3600 * 1000;
   /* 失败负缓存 1 小时：名单抓不到时，读者每次进站都会再打一次同一个必挂的请求
      （博客园没有这个页、被代理拦、模板改版解析不出条目），一小时一次足够试探恢复。 */
@@ -1784,18 +1888,13 @@
   }
 
   function readCats() {
-    try {
-      var o = JSON.parse(localStorage.getItem(catStoreKey()) || 'null');
-      if (!o || !o.t || !(o.list instanceof Array) || !o.list.length) return null;
-      if (Math.abs(Date.now() - o.t) > CAT_TTL) return null;
-      return o.list;
-    } catch (e) { return null; }
+    var list = STORE.get(catStoreKey());
+    if (!(list instanceof Array) || !list.length) return null;
+    return list;
   }
 
   function writeCats(list) {
-    try {
-      localStorage.setItem(catStoreKey(), JSON.stringify({ t: Date.now(), list: list }));
-    } catch (e) { /* 隐私模式 / 配额满：只是不缓存，不影响本次渲染 */ }
+    STORE.set(catStoreKey(), list);
   }
 
   /* 负缓存里存的是「失败时刻」。返回已过去多少毫秒，0 表示没有有效标记（可以再试）。
@@ -2670,7 +2769,12 @@
      三个克制的地方：
        1) 只在详情页、且页面高度 > 1200px 时记录 —— 短页没有「上次位置」可言；
        2) 带 #hash 进来不恢复 —— 那是有明确目标的跳转，抢过来就是错误；
-       3) 读者已经自己滚动过（scrollY > 120）就不恢复，避免把他拽走。 */
+       3) 读者已经自己滚动过（scrollY > 120）就不恢复，避免把他拽走。
+
+     v7.60 接入统一存储工具：qb-pos 登记进 STORE.reg（7 天 TTL），读写走
+     STORE.set/get，过期由 get 或 gcStore 自动删 —— 不再靠 initResume 里那句
+     「7 天前不可信」手删。数量上限（60 → 40）裁剪仍保留在这里。 */
+  var POS_PREFIX = STORE.register('qb-pos:', 1, 7 * 864e5);
   function posKey() { return 'qb-pos:' + location.pathname; }
 
   var posPruned = false;
@@ -2690,7 +2794,7 @@
         return { k: key, t: t };
       }).sort(function (a, b) { return a.t - b.t; })
         .slice(0, keys.length - 40)
-        .forEach(function (it) { localStorage.removeItem(it.k); });
+        .forEach(function (it) { STORE.del(it.k); });
     } catch (e) { /* 隐私模式或配额满：静默放弃，续读只是锦上添花 */ }
   }
 
@@ -2701,12 +2805,8 @@
       if (max < 1200) return;
       var y = window.pageYOffset;
       /* 滚回顶部 = 读完了 / 不打算续读，清掉记录，下次别再把人家拽到中间 */
-      if (y < 300) { localStorage.removeItem(posKey()); return; }
-      localStorage.setItem(posKey(), JSON.stringify({
-        y: Math.round(y),
-        h: Math.round(max),
-        t: Date.now()
-      }));
+      if (y < 300) { STORE.del(posKey()); return; }
+      STORE.set(posKey(), { y: Math.round(y), h: Math.round(max) });
       prunePos();
     } catch (e) { /* 配额满时静默跳过，不影响阅读 */ }
   }
@@ -2735,16 +2835,8 @@
 
     if (location.hash) return;
 
-    var d = null;
-    try {
-      d = JSON.parse(localStorage.getItem(posKey()) || 'null');
-    } catch (e) { d = null; }
-    if (!d || !d.y || !d.t) return;
-    /* 7 天前的记录不可信：文章改过、标题变过，位置早就不对了 */
-    if (Date.now() - d.t > 7 * 864e5) {
-      try { localStorage.removeItem(posKey()); } catch (e) {}
-      return;
-    }
+    var d = STORE.get(posKey());
+    if (!d || !d.y) return;
     if (d.y < 500) return;
 
     function restore() {
@@ -2756,7 +2848,7 @@
       window.scrollTo(0, y);
       showToast('已回到上次阅读的位置', '回到开头', function () {
         window.scrollTo({ top: 0, behavior: 'smooth' });
-        try { localStorage.removeItem(posKey()); } catch (e) {}
+        STORE.del(posKey());
       });
     }
     /* 等 load：图片与字体把页面撑到最终高度之后再滚，位置才对得上 */
@@ -3674,6 +3766,10 @@
   }
 
   function boot() {
+    /* 启动清理本地存储：过期键 + 旧前缀，赶在各缓存读取之前跑一次。
+       不依赖 DOM，放最前；隐私模式读不到 localStorage 时静默跳过。 */
+    safe('store.gc', gcStore);
+
     /* 顶栏吸顶修复：必须最先做，否则后续按视口测量的位置全是错的 */
     safe('nav', hoistNav);
 
