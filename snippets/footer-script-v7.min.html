@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.46 · 2026-11-26 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.47 · 2026-11-26 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -604,6 +604,8 @@ var head = document.head || document.querySelector('head');
 if (!head) return;
 var src = document.getElementById('page_begin_html');
 if (!src) return;
+var ICON_SEL = 'link[rel="shortcut icon"], link[rel="icon"]';
+var BODY_SEL = 'body link[rel="shortcut icon"], body link[rel="icon"]';
 function iconType(href) {
 var p = href.split('?')[0].split('#')[0].toLowerCase();
 if (p.slice(-4) === '.png') return 'image/png';
@@ -616,7 +618,7 @@ if (p.slice(-4) === '.ico') return 'image/x-icon';
 return '';
 }
 var userHrefs = [];
-[].forEach.call(src.querySelectorAll('link[rel="shortcut icon"], link[rel="icon"]'), function (el) {
+[].forEach.call(src.querySelectorAll(ICON_SEL), function (el) {
 var h = el.getAttribute('href') || el.href;
 if (h && userHrefs.indexOf(h) === -1) userHrefs.push(h);
 });
@@ -636,20 +638,27 @@ userHrefs.forEach(function (h) {
 var b = bust(h);
 if (desired.indexOf(b) === -1) desired.push(b);
 });
+var bodyDirty = true;
+function stripBody() {
+if (!bodyDirty) return;
+if (!document.body) return;
+[].forEach.call(document.querySelectorAll(BODY_SEL), function (el) {
+if (el.parentNode) el.parentNode.removeChild(el);
+});
+bodyDirty = false;
+}
 function alreadyOK() {
-var cur = [].slice.call(head.querySelectorAll('link[rel="shortcut icon"], link[rel="icon"]'));
+var cur = head.querySelectorAll(ICON_SEL);
 if (cur.length !== desired.length) return false;
 for (var i = 0; i < cur.length; i++) {
 if (desired.indexOf(cur[i].getAttribute('href')) === -1) return false;
 }
-return document.querySelectorAll('body link[rel="shortcut icon"], body link[rel="icon"]').length === 0;
+return true;
 }
 function apply() {
+stripBody();
 if (alreadyOK()) return;
-[].forEach.call(document.querySelectorAll('body link[rel="shortcut icon"], body link[rel="icon"]'), function (el) {
-if (el.parentNode) el.parentNode.removeChild(el);
-});
-[].forEach.call(head.querySelectorAll('link[rel="shortcut icon"], link[rel="icon"]'), function (el) {
+[].forEach.call(head.querySelectorAll(ICON_SEL), function (el) {
 if (el.parentNode) el.parentNode.removeChild(el);
 });
 desired.forEach(function (href) {
@@ -667,31 +676,33 @@ apply();
 try {
 new MutationObserver(function (ms) {
 var dirty = false;
-ms.forEach(function (m) {
-if (m.type === 'childList') {
-[].forEach.call(m.addedNodes, function (n) {
-if (!isIconLink(n)) return;
+for (var i = 0; i < ms.length; i++) {
+var m = ms[i], j;
+for (j = 0; j < m.addedNodes.length; j++) {
+var n = m.addedNodes[j];
+if (!isIconLink(n)) continue;
 var h = n.getAttribute('href');
-if (!h || desired.indexOf(h) === -1) {
+if (h && desired.indexOf(h) !== -1) continue;
 if (n.parentNode) n.parentNode.removeChild(n);
 dirty = true;
 }
-});
-} else if (m.type === 'attributes' && m.attributeName === 'href') {
-var n2 = m.target;
-if (!isIconLink(n2) || !head.contains(n2)) return;
-if (desired.indexOf(n2.getAttribute('href')) === -1) dirty = true;
+for (j = 0; j < m.removedNodes.length; j++) {
+if (isIconLink(m.removedNodes[j])) dirty = true;
 }
-});
+}
 if (dirty) apply();
-}).observe(head, { childList: true, attributes: true });
+}).observe(head, { childList: true });
 } catch (e) { }
-var n = 0;
-var t = setInterval(function () {
-n++;
-apply();
-if (n >= 10) clearInterval(t);
-}, 1000);
+function tick() {
+try { apply(); } catch (e) { }
+}
+function checks() {
+setTimeout(tick, 0);
+setTimeout(tick, 1000);
+setTimeout(tick, 3000);
+}
+if (document.readyState === 'complete') checks();
+else window.addEventListener('load', checks, { once: true });
 }
 function syncDarkClass(on) {
 var root = document.documentElement;

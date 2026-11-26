@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.46 · 2026-11-26 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.47 · 2026-11-26 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.46 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.47 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -902,12 +902,24 @@
      2) 只从 #page_begin_html 取用户地址，绝不能扫全文档——博客园 head 里本来就有
         favicon_v3_3.ico / .svg 两个默认图标，一起扫进来就等于把默认图标也当"用户的"保留了；
      3) type 必须按扩展名给对。用户的图标是 .jpeg，写死 image/x-icon 会让浏览器跳过；
-     4) 园方脚本随时可能把默认图标再塞回来，用 MutationObserver + 定时兜底持续清理。 */
+     4) 园方脚本会在加载期把默认图标再塞回来，用「head 的 childList 观察 + load 后核对三次」
+        清理。观察器只认 head 的直接子节点增删；回调里先判 nodeName / rel，
+        不是 icon 链接就直接跳过，不碰 DOM 也不调 apply。
+
+     开销（v7.47）：旧版是 setInterval 每 1000ms 跑一次 apply，而 apply 里的 alreadyOK()
+     每次都扫 document.querySelectorAll('body link[rel=...]') —— 等于每秒全文档查一次、
+     连查十秒；观察器还收了 attributes，head 上任何属性变化都会进回调。现在：
+     · body 只在「还没搬完」时扫一次，扫过就置 bodyDirty=false，之后不再碰 body；
+     · 定时器取消，改成 load 之后核对三次（0 / 1s / 3s）；
+     · 观察器只留 childList，回调先按 nodeName 与 rel 过滤掉非 icon 节点。 */
   function initFavicon() {
     var head = document.head || document.querySelector('head');
     if (!head) return;
     var src = document.getElementById('page_begin_html');
     if (!src) return;
+
+    var ICON_SEL = 'link[rel="shortcut icon"], link[rel="icon"]';
+    var BODY_SEL = 'body link[rel="shortcut icon"], body link[rel="icon"]';
 
     function iconType(href) {
       var p = href.split('?')[0].split('#')[0].toLowerCase();
@@ -923,7 +935,7 @@
 
     // 只认页首 HTML 容器里用户自己贴的地址
     var userHrefs = [];
-    [].forEach.call(src.querySelectorAll('link[rel="shortcut icon"], link[rel="icon"]'), function (el) {
+    [].forEach.call(src.querySelectorAll(ICON_SEL), function (el) {
       var h = el.getAttribute('href') || el.href;
       if (h && userHrefs.indexOf(h) === -1) userHrefs.push(h);
     });
@@ -949,25 +961,33 @@
       if (desired.indexOf(b) === -1) desired.push(b);
     });
 
-    // 判断 head 是否已经是"只有用户图标"的状态，是就不动，避免每秒重复增删触发重复请求
+    /* body 里那份只可能来自页首字段，解析完就没人再往 body 塞 icon 了 —— 扫一次就够。
+       旧版把它放在 alreadyOK() 里，于是每次核对都要全文档查一遍（十秒 = 十次）。 */
+    var bodyDirty = true;
+    function stripBody() {
+      if (!bodyDirty) return;
+      if (!document.body) return; /* 还没解析到 body，下一轮再看 */
+      [].forEach.call(document.querySelectorAll(BODY_SEL), function (el) {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      });
+      bodyDirty = false;
+    }
+
+    // 判断 head 是否已经是"只有用户图标"的状态，是就不动，避免重复增删触发重复请求
     function alreadyOK() {
-      var cur = [].slice.call(head.querySelectorAll('link[rel="shortcut icon"], link[rel="icon"]'));
+      var cur = head.querySelectorAll(ICON_SEL);
       if (cur.length !== desired.length) return false;
       for (var i = 0; i < cur.length; i++) {
         if (desired.indexOf(cur[i].getAttribute('href')) === -1) return false;
       }
-      // body 里也不能残留
-      return document.querySelectorAll('body link[rel="shortcut icon"], body link[rel="icon"]').length === 0;
+      return true;
     }
 
     function apply() {
+      stripBody();
       if (alreadyOK()) return;
-      // 1) 清 body 里所有 icon（页首贴的不能留在 body）
-      [].forEach.call(document.querySelectorAll('body link[rel="shortcut icon"], body link[rel="icon"]'), function (el) {
-        if (el.parentNode) el.parentNode.removeChild(el);
-      });
-      // 2) 清 head 里所有 icon，然后只贴用户地址（先清后贴，保证唯一）
-      [].forEach.call(head.querySelectorAll('link[rel="shortcut icon"], link[rel="icon"]'), function (el) {
+      // 1) 清 head 里所有 icon，然后只贴用户地址（先清后贴，保证唯一）
+      [].forEach.call(head.querySelectorAll(ICON_SEL), function (el) {
         if (el.parentNode) el.parentNode.removeChild(el);
       });
       desired.forEach(function (href) {
@@ -978,43 +998,54 @@
         link.setAttribute('href', href);
         head.appendChild(link);
       });
-      // 3) iOS 主屏图标也换成用户的
+      // 2) iOS 主屏图标也换成用户的
       var touch = head.querySelector('link[rel="apple-touch-icon"]');
       if (touch) touch.setAttribute('href', desired[0]);
     }
+    /* 第一次不包 try：解析期这一步失败要让 safe('favicon') 记下来（__QB_ERR__），
+       只在页面加载后才需要「坏了也别抛到全局」。 */
     apply();
 
-    // 园方脚本重新塞默认图标时立刻清掉
+    /* 园方脚本重新塞默认图标时立刻清掉。
+       只观察 head 的直接子节点增删：要抓的动作是 appendChild，而 head 的属性在页面寿命里
+       几乎不变，收 attributes 只会让无关改动把回调打醒；也不开 subtree —— 那会把正文里
+       每次插入节点都送进来。回调里先判 nodeName / rel：主题自己往 head 里塞的 style /
+       script / meta 在这里就被跳过，既不查 DOM 也不调 apply。 */
     try {
       new MutationObserver(function (ms) {
         var dirty = false;
-        ms.forEach(function (m) {
-          if (m.type === 'childList') {
-            [].forEach.call(m.addedNodes, function (n) {
-              if (!isIconLink(n)) return;
-              var h = n.getAttribute('href');
-              if (!h || desired.indexOf(h) === -1) {
-                if (n.parentNode) n.parentNode.removeChild(n);
-                dirty = true;
-              }
-            });
-          } else if (m.type === 'attributes' && m.attributeName === 'href') {
-            var n2 = m.target;
-            if (!isIconLink(n2) || !head.contains(n2)) return;
-            if (desired.indexOf(n2.getAttribute('href')) === -1) dirty = true;
+        for (var i = 0; i < ms.length; i++) {
+          var m = ms[i], j;
+          for (j = 0; j < m.addedNodes.length; j++) {
+            var n = m.addedNodes[j];
+            if (!isIconLink(n)) continue;          /* 绝大多数节点在这里就结束 */
+            var h = n.getAttribute('href');
+            if (h && desired.indexOf(h) !== -1) continue;  /* 自己刚贴的那两个 */
+            if (n.parentNode) n.parentNode.removeChild(n);
+            dirty = true;
           }
-        });
+          /* 我们的图标被谁摘掉也要补回来（同一循环里一起看，省一次遍历） */
+          for (j = 0; j < m.removedNodes.length; j++) {
+            if (isIconLink(m.removedNodes[j])) dirty = true;
+          }
+        }
         if (dirty) apply();
-      }).observe(head, { childList: true, attributes: true });
-    } catch (e) { /* 老浏览器没有 MutationObserver，靠下面定时兜底 */ }
+      }).observe(head, { childList: true });
+    } catch (e) { /* 老浏览器没有 MutationObserver，靠下面三次核对 */ }
 
-    // 兜底：前 10 秒每秒纠一次（alreadyOK 已做短路，不会重复请求）
-    var n = 0;
-    var t = setInterval(function () {
-      n++;
-      apply();
-      if (n >= 10) clearInterval(t);
-    }, 1000);
+    /* load 之后核对三次：园方脚本把默认图标塞回来多发生在这前后。
+       观察器在的时候这三次基本都是 alreadyOK 直接返回；观察器不可用时它们就是唯一兜底。
+       旧版是每秒一次、连查十秒 —— 那十次里九次都在重复做一件已经做好的事。 */
+    function tick() {
+      try { apply(); } catch (e) { /* 图标而已，失败就维持现状，别抛成全局错误 */ }
+    }
+    function checks() {
+      setTimeout(tick, 0);
+      setTimeout(tick, 1000);
+      setTimeout(tick, 3000);
+    }
+    if (document.readyState === 'complete') checks();
+    else window.addEventListener('load', checks, { once: true });
   }
 
   /* 6. 暗黑模式开关（保存于 localStorage，刷新保持）
