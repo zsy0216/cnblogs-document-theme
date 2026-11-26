@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.55 · 2026-11-26 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.58 · 2026-11-26 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -324,6 +324,32 @@ while (clone.firstChild) box.appendChild(clone.firstChild);
 fold.appendChild(sum);
 fold.appendChild(box);
 body.parentNode.insertBefore(fold, body);
+}
+function hasContentH1() {
+var hs = document.getElementsByTagName('h1');
+var head = document.getElementById('header');
+for (var i = 0; i < hs.length; i++) {
+if (hs[i].id === 'qb-page-h1') continue;
+if (head && head.contains(hs[i])) continue;
+return true;
+}
+return false;
+}
+function ensurePageH1() {
+if (document.getElementById('qb-page-h1')) return;
+if (document.readyState === 'loading') return;
+if (hasContentH1()) return;
+var mc = document.getElementById('mainContent');
+if (!mc || !mc.parentNode) return;
+var name = '';
+var raw = document.getElementById('Header1_HeaderTitle');
+if (raw) name = String(raw.textContent || '').replace(/\s+/g, ' ').trim();
+if (!name) name = (CFG.nav && CFG.nav.brand) || SITE_NAME;
+if (!name) return;
+var h1 = mk('h1', 'qb-sr-only', name);
+h1.id = 'qb-page-h1';
+var main = mc.parentNode;
+main.insertBefore(h1, main.firstChild);
 }
 var NUM_HEAD = /^(\d+(?:\.\d+)*\s*[.、)）]|[（(][一二三四五六七八九十百\d]+[)）]|[一二三四五六七八九十]+\s*[、.]|第[一二三四五六七八九十百\d]+[章节部篇]|(?:step|chapter|part)\s*\d)/i;
 function buildToc(body, left) {
@@ -2518,6 +2544,7 @@ try { return fn(); } catch (e) { qbFail(name, e); return undefined; }
 }
 function boot() {
 safe('nav', hoistNav);
+safe('h1', ensurePageH1);
 safe('split', splitDayGroups);
 if (CFG.pager) safe('pager', enhancePager);
 safe('left', buildLeft);
@@ -2604,6 +2631,13 @@ gateHold = false;
 unlock(true);
 }
 });
+if (document.readyState === 'loading') {
+document.addEventListener('DOMContentLoaded', function () {
+try { ensurePageH1(); } catch (e) { qbFail('h1.dcl', e); }
+});
+} else {
+try { ensurePageH1(); } catch (e) { qbFail('h1.dcl', e); }
+}
 if (document.readyState === 'loading') {
 document.addEventListener('DOMContentLoaded', function () { bootOnce(); });
 } else {

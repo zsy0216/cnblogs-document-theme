@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.55 · 2026-11-26 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.58 · 2026-11-26 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.55 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.58 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -499,6 +499,57 @@
     fold.appendChild(sum);
     fold.appendChild(box);
     body.parentNode.insertBefore(fold, body);
+  }
+
+  /* ============ 0e. 列表页补一个视觉隐藏的 h1（v7.56） ============
+     园方的站名本身就是个 h1：#header > #blogTitle > h1 > a#Header1_HeaderTitle。
+     本主题为了三栏布局把 #header 整块 display:none 了（CSS 第 1 节），于是列表页
+     —— 首页 / 归档 / 分类 / 标签 / 合集 —— 一个 h1 都不剩：标题层级从 h2 起跳，
+     读屏的「按标题跳转」失去页级入口，搜索结果也拿不到页面主标题。
+
+     补一个视觉隐藏的 h1（.qb-sr-only，不是 display:none），文案就是博客名：
+       · 只在「确实没有可用 h1」时插；文章页已有 h1.postTitle，跳过 —— 绝不双 h1；
+       · #header 里那个 h1 不算数：它 display:none，不在无障碍树上，也不进文档大纲；
+       · 插成 #main 的第一个节点（不是简单的「插在 #mainContent 前」）：左栏 #qb-left
+         也往 #mainContent 前面插，谁先跑谁在前，两个都「插在前面」的结果是标题可能
+         排到左栏后面。固定插首位，文档顺序就永远是「页标题 → 左栏 → 正文」，
+         而且与脚本在解析期跑还是 DCL 跑无关。.qb-sr-only 脱离文档流，不占网格项。
+
+     为什么不在解析期判：boot 可能早于文章标题解析（#mainContent 一出现就跑），
+     那一刻文章页看起来「没有 h1」，插下去就成双 h1。视觉隐藏的标题不在乎首帧，
+     所以这里等 readyState 不是 loading 再判 —— boot 里那次会主动返回，DCL 补一次。 */
+  function hasContentH1() {
+    var hs = document.getElementsByTagName('h1');
+    var head = document.getElementById('header');
+    for (var i = 0; i < hs.length; i++) {
+      if (hs[i].id === 'qb-page-h1') continue;
+      /* #header 里的站名 h1 是 display:none 的，不能算「页面已有 h1」 */
+      if (head && head.contains(hs[i])) continue;
+      return true;
+    }
+    return false;
+  }
+
+  function ensurePageH1() {
+    if (document.getElementById('qb-page-h1')) return;
+    if (document.readyState === 'loading') return;
+    if (hasContentH1()) return;
+    var mc = document.getElementById('mainContent');
+    if (!mc || !mc.parentNode) return;
+
+    /* 博客名优先取园方那个隐藏链接的文本：它是站点的真名，比从 title 里猜更可靠
+       （自定义域名下 title 可能只剩「页面名 - 博客园」，猜出来的是页面名）。
+       取不到再退回顶栏品牌（含用户显式配置），最后才是 SITE_NAME。 */
+    var name = '';
+    var raw = document.getElementById('Header1_HeaderTitle');
+    if (raw) name = String(raw.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!name) name = (CFG.nav && CFG.nav.brand) || SITE_NAME;
+    if (!name) return;
+
+    var h1 = mk('h1', 'qb-sr-only', name);
+    h1.id = 'qb-page-h1';
+    var main = mc.parentNode;
+    main.insertBefore(h1, main.firstChild);
   }
 
   /* 1. 详情页：正文标题 -> 文章目录 */
@@ -3603,6 +3654,9 @@
     /* 顶栏吸顶修复：必须最先做，否则后续按视口测量的位置全是错的 */
     safe('nav', hoistNav);
 
+    /* 列表页补 h1：解析期调用会主动跳过（文章标题可能还没进 DOM），由 DCL 补 */
+    safe('h1', ensurePageH1);
+
     /* 先把「同日多篇」拆成一篇一卡，再建目录（目录要按拆完的顺序取文章） */
     safe('split', splitDayGroups);
     if (CFG.pager) safe('pager', enhancePager);
@@ -3756,6 +3810,18 @@
       unlock(true);
     }
   });
+
+  /* 列表页 h1 补位（v7.56）：boot 若在解析期就跑，那次会主动返回（标题 h1 可能还没
+     解析出来，插了就是双 h1），解析完在这里补。幂等：已有 #qb-page-h1 直接返回。
+     单独一条监听而不是塞进上面那个 DCL 回调 —— 那个回调开头有 `if (!booted) return`，
+     真出现 boot 没跑起来的异常路径时，标题也不该跟着一起丢。 */
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () {
+      try { ensurePageH1(); } catch (e) { qbFail('h1.dcl', e); }
+    });
+  } else {
+    try { ensurePageH1(); } catch (e) { qbFail('h1.dcl', e); }
+  }
 
   /* 闸门兜底：boot 因为结构异常没跑起来时，这里补跑一次（而不是直接 unlock）。
      直接 unlock 会绕过 settle 的等待条件，等于把「右栏后长出来」放回来。
