@@ -19,6 +19,9 @@ const { chromium } = require('playwright-core');
 
 const ROOT = 'E:/Documents/WorkBuddy/2026-10-11-15-08-36/blogcn-nicen-theme/';
 const BUNDLE = fs.readFileSync(ROOT + 'dist/document-theme.js', 'utf8');
+const MINCSS = fs.readFileSync(ROOT + 'css/theme-v7.min.css', 'utf8');
+/* 「页面定制 CSS 代码」字段：闸门就在这里面。测兜底放行必须让它真的生效 */
+const FIELD = fs.readFileSync(ROOT + 'dist/paste/样式.min.css', 'utf8');
 
 let bad = 0;
 function ck(label, ok, got) {
@@ -48,12 +51,23 @@ function makeCase(file, tag) {
   }
   const MIRROR = 'https://' + tag + '-main.test/bundle.js';
   const FALLBACK = 'https://' + tag + '-backup.test/bundle.js';
+  const headHtml = swap(swap(head, 'MIRROR', mirrorLit, MIRROR), 'FALLBACK', fallbackLit, FALLBACK);
+  const body = '<div id="main"><div id="post_detail"><h1 class="postTitle">测试</h1>'
+    + '<div class="postBody"><h2>一、小节</h2><p>正文。</p></div></div></div>';
   const page = '<!doctype html><html><head><meta charset="utf-8"><title>loader</title></head><body>'
-    + swap(swap(head, 'MIRROR', mirrorLit, MIRROR), 'FALLBACK', fallbackLit, FALLBACK)
+    + headHtml + body + '</body></html>';
+  return { file, MIRROR, FALLBACK, page, head: headHtml, mirrorLit, fallbackLit };
+}
+
+/* 双源全死时用的假页：带「页面定制 CSS 代码」字段（闸门在里面）+ 被闸门藏的两个容器 */
+function deadPage(C) {
+  return '<!doctype html><html><head><meta charset="utf-8"><title>loader 全灭</title>'
+    + '<style>' + FIELD + '</style></head><body>'
+    + C.head
+    + '<div id="top_nav"></div><div id="home">'
     + '<div id="main"><div id="post_detail"><h1 class="postTitle">测试</h1>'
     + '<div class="postBody"><h2>一、小节</h2><p>正文。</p></div></div></div>'
-    + '</body></html>';
-  return { file, MIRROR, FALLBACK, page, mirrorLit, fallbackLit };
+    + '</div><div id="footer"></div></body></html>';
 }
 
 async function open(ctx, C, mainOk) {
@@ -132,10 +146,52 @@ async function runCase(browser, file, tag) {
   }
 }
 
+/* [E] 双源全死：闸门只能靠纯 CSS 兜底放行 —— 不能把读者留在白屏。
+   这一条钉的是「兜底时长」和「字段里的闸门真的生效」两件事。 */
+async function gateCase(browser, file, tag) {
+  const C = makeCase(file, tag);
+  console.log('\n  [E] 主源 + 备源全 404 → 纯 CSS 兜底放行');
+  const ctx = await browser.newContext();
+  const p = await ctx.newPage();
+  await p.addInitScript(() => {
+    window.__visAt = null;
+    (function tick() {
+      var el = document.getElementById('home');
+      if (el && window.__visAt == null && parseFloat(getComputedStyle(el).opacity) > 0.5) {
+        window.__visAt = Math.round(performance.now());
+        return;
+      }
+      if (window.__visAt == null) requestAnimationFrame(tick);
+    })();
+  });
+  await p.route('**/*', (route) => {
+    const u = route.request().url();
+    if (u.startsWith(C.MIRROR) || u.startsWith(C.FALLBACK)) return route.abort('failed');
+    if (/jsdelivr\.net/.test(u)) {
+      /* 样式照常给（真实安装里它和外链 js 是两个独立请求），
+         js 与 v.json 一起挂 —— 这才是「脚本整包不可用」 */
+      if (/\.css(\?|$)/.test(u)) return route.fulfill({ contentType: 'text/css', body: MINCSS });
+      return route.abort('failed');
+    }
+    if (u.includes('images.cnblogs.com')) return route.fulfill({ status: 404, body: '' });
+    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: deadPage(C) });
+  });
+  await p.goto('https://www.cnblogs.com/zhangshuaiyin/p/dead.html', { waitUntil: 'load' });
+  await p.waitForTimeout(2000);
+  const st = await p.evaluate(() => ({
+    visAt: window.__visAt,
+    ready: /qb-ready/.test(document.documentElement.className),
+  }));
+  ck('页面在 1.6s 内可见（' + st.visAt + 'ms）', st.visAt != null && st.visAt <= 1600, st.visAt);
+  ck('确实没跑到脚本（无 qb-ready）', !st.ready, st.ready);
+  await ctx.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   await runCase(browser, '页首.html', 'generic');
   await runCase(browser, '页首-我的站.html', 'author');
+  await gateCase(browser, '页首.html', 'generic');
   await browser.close();
   console.log(bad ? '\n✗ ' + bad + ' 项不通过' : '\n✓ 两份页首的双源加载全部通过');
   process.exit(bad ? 1 : 0);

@@ -132,7 +132,7 @@ def ver_json(ver):
 #
 # 为什么可以这样改（上一版不敢改的两个理由，逐条消解）：
 #   ① 「CSS 挂了连闸门都没有，整站裸奔」→ 闸门留在字段里，外链只负责正文样式。
-#      外链失败时页面是「白屏 2.5 秒后放出博客园原样」，不会裸奔到不可用；
+#      外链失败时页面是「白屏 1.5 秒后放出博客园原样」，不会裸奔到不可用；
 #   ② 「首帧会先白一帧再变暗」→ 闸门让 body 全程 opacity:0，首绘前本就是空白，
 #      那一眼白由字段里的 prefers-color-scheme 兜（暗色系统直接给 #0d1117 底）。
 #   ③ 「CDN 挂掉没有兜底样式」→ document-theme.js 里本来就内嵌了完整样式，且已能
@@ -169,7 +169,7 @@ if (/\\/(?:p\\/)?archive\\/\\d{4}\\/\\d{1,2}/.test(location.pathname)) {
 # 为什么不能放在 CSS 源文件里再由脚本注入：托管形态下 CSS 是脚本注入的，
 # 脚本晚到 = 闸门晚到，那之前照样画了一整页。必须在 head 里、随 HTML 首字节生效。
 #
-# 兜底 2.5 秒：脚本 404 / 被拦 / 禁 JS 都不会永远白屏。
+# 兜底 1.5 秒：脚本 404 / 被拦 / 禁 JS 都不会永远白屏（脚本自己在 1.2 秒强制放行）。
 # 「页面定制 CSS 代码」字段 = 首帧闸门 +（内联模式下额外的）完整主题样式。
 #
 # v7.31 起，全托管形态里这个字段只放闸门（约 450 字节），完整样式改由页首外链。
@@ -243,7 +243,7 @@ def field_css_external(url):
     return FIELD_MARK_LINK + '''/* 流苏主题 · 样式外链模式（v7.31 起）
    完整样式由页首从 __CSS__ 加载，改配色/布局不需要再回来贴这个字段。
    本字段只保留「必须早于首绘生效」的三段：布局零点 + 顶栏骨架、闸门、跨页过渡。
-   样式或脚本挂了，2.5 秒纯 CSS 兜底放行，不会白屏。 */
+   样式或脚本挂了，1.5 秒纯 CSS 兜底放行，不会白屏。 */
 html { background: #fff }
 @media (prefers-color-scheme: dark) {
     html { background: #0d1117 }
@@ -373,7 +373,7 @@ html.qb-dark .qb-logo .qb-logo-dot { fill: #ff7a5c }
 html:not(.qb-ready) #home,
 html:not(.qb-ready) #top_nav {
     opacity: 0;
-    animation: qb-unlock 0s linear 2.5s forwards
+    animation: qb-unlock 0s linear 1.5s forwards
 }
 @keyframes qb-unlock { to { opacity: 1 } }
 
@@ -823,7 +823,7 @@ LOADER_PIN = '''<!-- 4) 样式与脚本：钉在 __PIN_LABEL__（提交 __PIN_SH
      执行哈希对得上的字节。行为上的代价写在这里，免得装完才发现：
        · 换版本要重贴「页首」与「页面定制 CSS 代码」两个字段（跟随版不用）；
        · CDN 若给出不一致的字节（被投毒、被替换、被中间层改写），资源会被拒绝执行，
-         页面白 2.5 秒后原样出现 —— 这是「宁可不显示，也不跑别人改过的代码」。 -->
+         页面白 __PIN_GATE__ 秒后原样出现 —— 这是「宁可不显示，也不跑别人改过的代码」。 -->
 <script>
 /* 主源失败（含哈希不符）→ 换 fastly，同一版本、同一哈希，内容不一致照样不执行。
    函数定义必须在 <link> 之前，静态标签的 onerror 才调得到。 */
@@ -1000,7 +1000,7 @@ NOTICE_HYBRID = ('<!-- 混合版：本字段请留空。\n'
 # 6.28 之所以"不闪"，是因为园方的淡入碰巧落在结构齐之后；这是运气，不是设计。
 # 闸门把它变成必然。
 #
-# 兜底：CSS 里 2.5s 纯样式解锁，脚本里 1.5s 强制解锁 —— 脚本被拦/报错也不会留白。
+# 兜底：CSS 里 1.5s 纯样式解锁，脚本里 1.2s 强制解锁 —— 脚本被拦/报错也不会留白。
 def read(path):
     with io.open(path, encoding='utf-8', newline='') as f:
         return f.read()
@@ -1125,12 +1125,17 @@ def write(path, text):
         f.write(text)
 
 
-def pin_loader(pin):
-    """把钉版的引用 / 哈希填进 LOADER_PIN。"""
+def pin_loader(pin, gate='2.5'):
+    """把钉版的引用 / 哈希填进 LOADER_PIN。
+
+    gate = 被钉那一版字段 CSS 里的兜底秒数。不能写死当前值：钉版引用的是旧字节，
+    旧字节里的闸门时长就是旧的，照抄新版本的数字会变成一句假话（v7.44 踩到）。
+    """
     u = pin_urls(pin)
     f = pin['files']
     return (LOADER_PIN.replace('__PIN_LABEL__', pin['label'])
                       .replace('__PIN_SHA__', pin['ref'][:7])
+                      .replace('__PIN_GATE__', gate)
                       .replace('__PIN_CSS__', u['cdn']['css'])
                       .replace('__PIN_CSS_FALLBACK__', u['fastly']['css'])
                       .replace('__PIN_CSS_SRI__', f['css']['sha384'])
@@ -1244,12 +1249,15 @@ def build(ver, mode='hosted', pin=None):
     # 冻结的是「从 CDN 拉的那两个文件」和「字段里的样式」；页首字段本身贴完就不动，
     # 已经是你自己的副本 —— 会被远端改的，只有那两个 URL 指向的字节。
     if pin:
-        pl = pin_loader(pin)
+        pinned_css = git_blob(pin['ref'], PIN_FILES['field']).decode('utf-8')
+        # 钉版的兜底秒数跟着「被钉的那份 CSS」走，不跟当前版本走
+        gm = re.search(r'qb-unlock\s+0s\s+linear\s+([\d.]+)s', pinned_css)
+        pl = pin_loader(pin, gm.group(1) if gm else '2.5')
         pnote = ('钉在 %s（提交 %s），带 integrity：浏览器只应用 / 执行哈希对得上的字节，'
                  'CDN 若给出不一致的内容会直接拒绝加载。\n'
                  '     代价：本字段不会自己升级 —— 换版本要重贴「页首」与「页面定制 CSS 代码」两个字段。'
                  % (pin['label'], pin['ref'][:7]))
-        files['pin/样式.min.css'] = git_blob(pin['ref'], PIN_FILES['field']).decode('utf-8')
+        files['pin/样式.min.css'] = pinned_css
         files['pin/页首.html'] = head_for(
             CFG_GENERIC, '', hdr='全托管 · 通用版 · 钉版', note=pnote,
             links=generic_links, css_m='', css_f='',
