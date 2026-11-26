@@ -1,0 +1,18 @@
+{
+  "_说明": [
+    "theme-v7.css 里 !important 的预算。改这个文件等于公开承诺「为什么允许这么多」。",
+    "total 与 byClass 都是上限：只能减，不能随手加。",
+    "local 另有硬规则：v7.50 起主题自建节点（.qb-*）一律不许带 !important，",
+    "所以即使这里写大了，audit 也按 0 拦（见 audit-important.js 的 HARD_ZERO）。",
+    "要放宽任何一格，必须在 raises 里追加一条 who / why / date，并在同一次提交里",
+    "写明理由；只改数字不写记录，评审时按不通过处理。"
+  ],
+  "total": 253,
+  "byClass": {
+    "vendor": 156,
+    "guard": 72,
+    "layout": 25,
+    "local": 0
+  },
+  "raises": []
+}

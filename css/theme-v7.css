@@ -1,6 +1,6 @@
 /* ============================================================
-   流苏主题 v7.49 · 2026-11-26
-   最近：正文图片全量标 loading：前 2 张 eager、其余 lazy+async，不回填宽高（v7.49）
+   流苏主题 v7.50 · 2026-11-26
+   最近：CSS !important 分四类打标：自建节点清零、构建期预算拦截（v7.50）
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
    ------------------------------------------------------------
@@ -105,6 +105,7 @@
    注意 @view-transition 是顶层 at-rule，不能写在 @media 里（写了会被整条忽略），
    所以这里改从伪元素侧归零。 */
 @media (prefers-reduced-motion: reduce) {
+/*! imp:guard | 减少动效偏好下要压掉跨页过渡的时长，伪元素没有别的覆盖手段 */
     ::view-transition-group(*),
     ::view-transition-old(*),
     ::view-transition-new(*) { animation-duration: 0s !important; }
@@ -160,6 +161,7 @@ body.qb-dark {
 }
 
 /* ---------- 1. 基础重置 ---------- */
+/*! imp:vendor | 园方在 html/body 上写死背景与字体，同特异度且我们后到，只能硬压 */
 html, body {
     background: var(--bg) !important;
     font-family: var(--font) !important;
@@ -190,17 +192,22 @@ html { scroll-padding-top: 74px; }
         scrollbar-gutter: stable;
     }
 }
+/*! imp:vendor | 园方给 #home 铺了白底，暗色下会露出整块白 */
 #home { background: transparent !important; }
 a { text-decoration: none; transition: color .18s ease; }
 
 /* 隐藏博客园全站导航（自建顶栏替代）；如想保留，删掉这一行 */
+/*! imp:vendor | 园方 #top_nav 自带 display:block，同特异度靠顺序赢不稳 */
 #top_nav { display: none !important; }
+/*! imp:guard | 园方给 body 预留原生顶栏高度，自建顶栏要把这段吃回去 */
 body.has-navbar { padding-top: 0 !important; margin-top: 0 !important; }
 
 /* 隐藏原博客头图区（标题由自建顶栏呈现） */
+/*! imp:vendor | #header 是园方块级容器，隐藏它得压过自带的 display */
 #header { display: none !important; }
 
 /* 清掉博客园默认广告位 */
+/*! imp:vendor | 广告与推荐位由园方脚本注入并自带 display，隐藏只能最高优先级 */
 #cnblogs_c1, #cnblogs_c2, #ad_t2, #under_post_news, #under_post_kb,
 #under_post_card1, #under_post_card2, #under_post_card3, #comment_cache,
 #right_zhbs, #blog_post_info_block, #green_channel { display: none !important; }
@@ -381,6 +388,7 @@ body.qb-dark .qb-logo .qb-logo-dot { fill: #ff7a5c; }
 
    现在直接把 #sideBarMain 当右栏：公告与卡片本来就在它里面，竖排顺序正好，
    一个节点都不搬。左栏交给脚本另建的 #qb-left。 */
+/*! imp:layout | 园方 #main 是 float 加定宽，改成 grid 前先清掉浮动与宽度 */
 #main {
     display: grid !important;
     grid-template-columns: 260px minmax(0, 1fr) 292px;
@@ -408,10 +416,12 @@ body.qb-dark .qb-logo .qb-logo-dot { fill: #ff7a5c; }
 }
 
 /* #sideBar 只是外面一层壳，摊平掉；#sideBarMain 留下当第 3 列的容器 */
+/*! imp:layout | 园方 #sideBar 是定宽浮动列，摊平成 contents 才能让卡片进 grid */
 #sideBar {
     display: contents !important;
 }
 
+/*! imp:layout | 园方给侧栏容器带定宽、浮动、内边距与边框，归零后才能当 grid 列 */
 #sideBarMain {
     grid-column: 3;
     grid-row: 1;
@@ -427,6 +437,7 @@ body.qb-dark .qb-logo .qb-logo-dot { fill: #ff7a5c; }
     border: 0 !important;
 }
 
+/*! imp:layout | 园方给正文列带 float 与定宽，作为 grid 项要 width:auto 才不溢出 */
 #mainContent {
     grid-column: 2;
     grid-row: 1;
@@ -462,6 +473,7 @@ body.qb-dark .qb-logo .qb-logo-dot { fill: #ff7a5c; }
 
 /* #leftcontentcontainer 就待在 #sideBarMain 里当卡片列，不做 grid 定位、
    不吸顶、不内部滚动（右栏跟随页面一起滚）。 */
+/*! imp:layout | 园方把它当左栏浮动块，改成 flex 列前先清浮动、宽度与内边距 */
 #leftcontentcontainer {
     display: flex;
     flex-direction: column;
@@ -485,6 +497,7 @@ body.qb-dark .qb-logo .qb-logo-dot { fill: #ff7a5c; }
    - 我的标签：标签云，进任一篇文章的标签区都能看到，且条数会越用越多
    - 分类导航：随笔分类 + 随笔档案 + 站点链接三张卡的合集（见 4.1 节）
    想恢复就把对应的 id 从下面这行删掉（也可以在博客后台「侧边栏设置」里取消勾选）。 */
+/*! imp:vendor | 这四张卡由园方 XHR 注入，display 是脚本写上去的 */
 #sidebar_recentposts,
 #sidebar_shortcut,
 #sidebar_toptags,
@@ -493,6 +506,7 @@ body.qb-dark .qb-logo .qb-logo-dot { fill: #ff7a5c; }
 }
 
 /* 日历默认隐藏（单行网格下跨行会产生空档）；需要就改成 display:block */
+/*! imp:vendor | 日历由园方脚本渲染，display 由它生成的内联样式给出 */
 #blog-calendar { display: none !important; }
 
 /* ---------- 归档页：原生按月列表先别露脸 ---------- */
@@ -559,14 +573,14 @@ html.qb-arc-page #mainContent .entrylist {
     background: var(--bg);
     font-size: 12.5px;
     line-height: 1.5;
-    color: var(--body) !important;
+    color: var(--body);
     text-decoration: none;
     white-space: nowrap;
 }
-.qb-catbar a:hover { background: var(--accent-soft); color: var(--accent-deep) !important; }
+.qb-catbar a:hover { background: var(--accent-soft); color: var(--accent-deep); }
 .qb-catbar a.on {
     background: var(--accent-soft);
-    color: var(--accent-deep) !important;
+    color: var(--accent-deep);
     font-weight: 600;
 }
 /* max 截断后补的「更多」入口：虚线框 + 箭头，和真分类区分开，不会被当成又一个分类去点。
@@ -575,7 +589,7 @@ html.qb-arc-page #mainContent .entrylist {
     padding: 3px 9px;
     background: transparent;
     border: 1px dashed var(--meta);
-    color: var(--meta) !important;
+    color: var(--meta);
 }
 .qb-catbar a.qb-cat-more::after {
     content: '›';
@@ -583,7 +597,7 @@ html.qb-arc-page #mainContent .entrylist {
 }
 .qb-catbar a.qb-cat-more:hover {
     border-color: var(--accent);
-    color: var(--accent-deep) !important;
+    color: var(--accent-deep);
 }
 /* 还能往右滑时给个边缘渐隐：不加的话最后一个胶囊被硬切一半，
    看起来像布局溢出，而不是「这里还能滑」。到末尾自动摘掉，别一直糊着。 */
@@ -600,6 +614,7 @@ html.qb-arc-page #mainContent .entrylist {
 }
 
 /* 左栏：动态加载的侧栏小部件（分类/归档/最新评论/搜索…） */
+/*! imp:vendor | 园方给这层容器设了白底、边框与阴影，摊成透明列要压过它 */
 #blog-sidecolumn {
     display: flex;
     flex-direction: column;
@@ -618,6 +633,7 @@ html.qb-arc-page #mainContent .entrylist {
 }
 
 /* 所有小部件标题 */
+/*! imp:vendor | 园方给 .catListTitle 定了字号、下划线与内边距，标题要统一 */
 #blog-sidecolumn h3,
 #sidebar_news h3,
 #blog-calendar h3,
@@ -706,7 +722,7 @@ html.qb-arc-page #mainContent .entrylist {
     border-radius: 6px;
     font-size: 13px;
     line-height: 1.55;
-    color: var(--body) !important;
+    color: var(--body);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -725,11 +741,11 @@ html.qb-arc-page #mainContent .entrylist {
     font-size: 12px;
     font-variant-numeric: tabular-nums;
 }
-.qb-toc-list a:hover { background: var(--accent-soft); color: var(--accent-deep) !important; }
+.qb-toc-list a:hover { background: var(--accent-soft); color: var(--accent-deep); }
 .qb-toc-list a:hover::before { color: var(--accent); }
 .qb-toc-list a.on {
     background: var(--accent-soft);
-    color: var(--accent-deep) !important;
+    color: var(--accent-deep);
     font-weight: 600;
 }
 .qb-toc-list a.on::before { color: var(--accent); }
@@ -737,7 +753,7 @@ html.qb-arc-page #mainContent .entrylist {
 /* 二级及以下标题：缩进 + 降字号，层级一眼可辨。
    编号列统一 24px 宽右对齐，缩进只动 left，保证各级编号竖直对齐观感一致 */
 .qb-toc-list .qb-lv3 a { padding-left: 42px; font-size: 12.5px; }
-.qb-toc-list .qb-lv4 a { padding-left: 52px; font-size: 12.5px; color: var(--meta) !important; }
+.qb-toc-list .qb-lv4 a { padding-left: 52px; font-size: 12.5px; color: var(--meta); }
 .qb-toc-list .qb-lv3 a::before { left: 12px; width: 24px; font-size: 11.5px; color: var(--num); }
 .qb-toc-list .qb-lv4 a::before { left: 22px; width: 24px; font-size: 11px; color: var(--num); }
 
@@ -771,6 +787,7 @@ html.qb-arc-page #mainContent .entrylist {
     overflow: visible;
 }
 /* 标题文字替换（不改 HTML）：font-size:0 藏掉原标题，再用 ::before 写新标题 */
+/*! imp:vendor | 字号归零是为藏掉原标题文字，园方给 .catListTitle 写了字号，压不住会露双标题 */
 #sidebar_categories .catListTitle {
     font-size: 0 !important;
     display: flex;
@@ -805,6 +822,7 @@ html.qb-arc-page #mainContent .entrylist {
 #sidebar_categories ul::-webkit-scrollbar { width: 4px; }
 #sidebar_categories ul::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
 #sidebar_categories ul li { counter-increment: navitem; margin: 0; }
+/*! imp:vendor | 园方给侧栏链接写了颜色，写死内联 color 的当前项也要一起统一 */
 #sideBar #sidebar_categories ul li a {
     position: relative;
     /* 只用 -webkit- 三件套，别按编辑器的提示补标准属性：
@@ -832,9 +850,11 @@ html.qb-arc-page #mainContent .entrylist {
     font-size: 12.5px;
     font-variant-numeric: tabular-nums;
 }
+/*! imp:vendor | 悬停色要压过园方侧栏链接自己的 :hover 颜色 */
 #sideBar #sidebar_categories ul li a:hover { background: var(--accent-soft); color: var(--accent-deep) !important; }
 #sideBar #sidebar_categories ul li a:hover::before { color: var(--accent); }
 /* 当前分类（博客园会给当前项加 class，命中则高亮） */
+/*! imp:vendor | 当前分类项园方会写内联 color，只有 !important 能盖住内联样式 */
 #sideBar #sidebar_categories ul li a.current,
 #sideBar #sidebar_categories ul li a.active,
 #sideBar #sidebar_categories ul li a[style*="color"] {
@@ -849,6 +869,7 @@ html.qb-arc-page #mainContent .entrylist {
     margin: 0 0 2px;
     line-height: 1.6;
 }
+/*! imp:vendor | 园方给这列链接写了颜色与行高，字号还要从 14 收到 13 */
 #blog-sidecolumn ul li a {
     display: block;
     padding: 4px 9px;
@@ -863,11 +884,13 @@ html.qb-arc-page #mainContent .entrylist {
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
+/*! imp:vendor | 悬停色要压过园方侧栏链接的 :hover 与已访问色 */
 #blog-sidecolumn ul li a:hover {
     background: var(--accent-soft);
     color: var(--accent-deep) !important;
 }
 /* 分类数量徽标 */
+/*! imp:vendor | 数量徽标用的是园方 .small 元素，它自带字号与颜色 */
 #blog-sidecolumn ul li a span,
 #blog-sidecolumn ul li a .small {
     color: var(--meta) !important;
@@ -878,6 +901,7 @@ html.qb-arc-page #mainContent .entrylist {
 #blog-sidecolumn .mySearch { display: flex; flex-wrap: wrap; gap: 8px; }
 /* 搜索标题（h3）在博客园结构里是 .mySearch 的子节点，
    flex 布局会把它压成一根 22px 的竖条，必须占满整行 */
+/*! imp:vendor | 搜索标题在 flex 里会被压成竖条，宽度与下边距要压过园方 h3 */
 #blog-sidecolumn .mySearch .catListTitle,
 #blog-sidecolumn .mySearch h3 {
     flex: 0 0 100%;
@@ -990,9 +1014,11 @@ html.qb-arc-page #mainContent .entrylist {
     color: var(--body);
     border: 0;
 }
+/*! imp:vendor | 日历里的链接由园方渲染，颜色带着它自己的蓝色与已访问态 */
 #blog-calendar td a { color: var(--accent-deep) !important; font-weight: 600; }
 
 /* ---------- 5. 文章列表卡片 ---------- */
+/*! imp:vendor | 园方给 .forFlow 留了左右内边距，正文要贴齐卡片边 */
 #mainContent .forFlow { padding: 0 !important; }
 
 /* 标签页/分类页/归档页：统一卡片化
@@ -1027,25 +1053,32 @@ html.qb-arc-page #mainContent .entrylist {
     padding: 20px 22px 16px;
     margin: 0 0 16px;
 }
+/*! imp:vendor | 园方给归档标题定了字号、字重、颜色与外边距，要与卡片排版对齐 */
 .entrylistTitle {
     font-size: 20px !important;
     font-weight: 600 !important;
     color: var(--ink) !important;
     margin: 0 0 16px !important;
 }
+/*! imp:vendor | 园方给归档条目标题定了字号与字重，列表里要统一成 16px */
 .entrylistItemTitle {
     font-size: 16px !important;
     font-weight: 600 !important;
     color: var(--ink) !important;
     line-height: 1.5;
 }
+/*! imp:vendor | 悬停色要压过园方给条目标题链接写的颜色 */
 .entrylistItemTitle:hover { color: var(--accent-deep) !important; }
+/*! imp:vendor | 园方给摘要块留了上下外边距，卡片内要收紧到 10px */
 .entrylistPostSummary { margin: 10px 0 !important; }
+/*! imp:vendor | 园方给条目信息行定了字号与颜色，要与列表页信息栏一致 */
 .entrylistItemPostDesc {
     font-size: 12.5px !important;
     color: var(--meta) !important;
 }
+/*! imp:vendor | 信息行里的链接园方单独给了颜色，要跟同行一起压暗 */
 .entrylistItemPostDesc a { color: var(--meta) !important; }
+/*! imp:vendor | 悬停色要压过信息行链接的园方颜色 */
 .entrylistItemPostDesc a:hover { color: var(--accent-deep) !important; }
 
 /* ---------- 5.1b 归档页：全量时间线（由页脚脚本生成 .qb-archive）
@@ -1126,7 +1159,7 @@ html.qb-arc-page #mainContent .entrylist {
     font-weight: 600;
     color: var(--body);
     font-variant-numeric: tabular-nums;
-    text-decoration: none !important;
+    text-decoration: none;
     border-bottom: 1px dotted transparent;
     transition: color .16s ease, border-color .16s ease;
 }
@@ -1166,7 +1199,7 @@ html.qb-arc-page #mainContent .entrylist {
     gap: 12px;
     padding: 6px 10px;
     border-radius: var(--radius-sm);
-    text-decoration: none !important;
+    text-decoration: none;
     transition: background .16s ease;
 }
 .qb-arc-link:hover { background: var(--accent-soft); }
@@ -1209,11 +1242,11 @@ html.qb-arc-page #mainContent .entrylist {
     list-style: none;
 }
 .qb-arc-jump {
-    color: var(--accent-deep) !important;
-    text-decoration: none !important;
+    color: var(--accent-deep);
+    text-decoration: none;
     border-bottom: 1px dotted var(--accent);
 }
-.qb-arc-jump:hover { color: var(--accent) !important; }
+.qb-arc-jump:hover { color: var(--accent); }
 
 /* 超出「最多自动展开」上限的分界线：下面那些月份只留入口，不抓取（v7.45） */
 .qb-arc-cap {
@@ -1274,8 +1307,8 @@ html.qb-arc-page #mainContent .entrylist {
     border: 1px solid var(--line);
     font-size: 12px;
     line-height: 1.4;
-    color: var(--body) !important;
-    text-decoration: none !important;
+    color: var(--body);
+    text-decoration: none;
     transition: background .16s ease, border-color .16s ease, color .16s ease;
 }
 .qb-arc-idx-m i {
@@ -1287,19 +1320,19 @@ html.qb-arc-page #mainContent .entrylist {
 .qb-arc-idx-m:hover {
     background: var(--accent-soft);
     border-color: var(--accent);
-    color: var(--accent-deep) !important;
+    color: var(--accent-deep);
 }
 .qb-arc-idx-m.on {
     background: var(--accent-deep);
     border-color: var(--accent-deep);
-    color: #fff !important;
+    color: #fff;
 }
 .qb-arc-idx-m.on i { color: rgba(255, 255, 255, .82); }
 /* 暗色下强调色是浅蓝，白字对比不够，改成深字 */
 body.qb-dark .qb-arc-idx-m.on {
     background: var(--accent);
     border-color: var(--accent);
-    color: #0d1117 !important;
+    color: #0d1117;
 }
 body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
 
@@ -1313,12 +1346,14 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     padding: 20px 22px 16px;
     margin: 0 0 16px;
 }
+/*! imp:vendor | 园方给标签页标题定了字号、字重、颜色与外边距 */
 .PostListTitle {
     font-size: 20px !important;
     font-weight: 600 !important;
     color: var(--ink) !important;
     margin: 0 0 16px !important;
 }
+/*! imp:vendor | 园方给列表标题链接写了字号与颜色，同特异度靠加载顺序不稳 */
 .postTitl2 a {
     font-size: 16px !important;
     font-weight: 600 !important;
@@ -1326,14 +1361,19 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     line-height: 1.5;
     display: block;
 }
+/*! imp:vendor | 悬停色要压过园方标题链接的 :hover */
 .postTitl2 a:hover { color: var(--accent-deep) !important; }
+/*! imp:vendor | 园方给 .postDesc2 定了字号、颜色与外边距，信息栏要重排 */
 .postDesc2 {
     font-size: 12.5px !important;
     color: var(--meta) !important;
     margin: 12px 0 0 !important;
 }
+/*! imp:vendor | 信息栏里的链接园方单独给了颜色，要跟同行一起压暗 */
 .postDesc2 a { color: var(--meta) !important; }
+/*! imp:vendor | 悬停色要压过信息栏链接的园方颜色 */
 .postDesc2 a:hover { color: var(--accent-deep) !important; }
+/*! imp:vendor | 园方给摘要段落定了字号、行高与颜色，要换成正文口径 */
 .postText2 {
     margin: 12px 0 0 !important;
     color: var(--body) !important;
@@ -1361,6 +1401,7 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
 /* 标题与分类页的 .category-block-title 同一套：15px / 600 / 下划分隔线 / 左对齐。
    原件是 <h3>我的标签 <small style="float:right">排序：…</small></h3>，
    内联 float 必须显式清掉，否则窄屏会和标题挤成一团。 */
+/*! imp:vendor | 园方给 h3 定了字号、字重、颜色与外边距，标签页标题要统一 */
 #taglist_title {
     display: flex;
     flex-wrap: wrap;
@@ -1375,6 +1416,7 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     padding: 0 0 10px;
     border-bottom: 1px solid var(--line);
 }
+/*! imp:vendor | 园方给 <small> 写了内联 float:right，清掉内联只能靠 !important */
 #taglist_title small {
     float: none !important;
     margin: 0 0 0 auto !important;
@@ -1383,10 +1425,13 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     color: var(--meta);
     white-space: nowrap;
 }
+/*! imp:vendor | 排序链接在 <small> 里，园方给它单独写了颜色 */
 #taglist_title small a { color: var(--meta) !important; transition: color .16s ease; }
+/*! imp:vendor | 排序链接的悬停色要压过园方给的颜色 */
 #taglist_title small a:hover { color: var(--accent-deep) !important; }
 
 /* 摊平表格 → 网格 */
+/*! imp:vendor | 园方给表格写死 width:100% 且列宽由内容撑开，改网格前先压过 */
 #taglist_main table,
 #MyTag1_dtTagList {
     width: 100% !important;
@@ -1420,6 +1465,7 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
 }
 #MyTag1_dtTagList td:hover { background: var(--accent-soft); }
 /* 标签名超长就截断：标签是短词，宁可省略号也不要换行把格子撑高 */
+/*! imp:vendor | 标签格里的链接园方写了颜色与内边距，要收成纯文字 */
 #MyTag1_dtTagList td a {
     display: block;
     min-width: 0;
@@ -1434,8 +1480,10 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     font-size: 13.5px;
     transition: color .16s ease;
 }
+/*! imp:vendor | 悬停色要压过园方给标签链接写的颜色 */
 #MyTag1_dtTagList td:hover a { color: var(--accent-deep) !important; }
 /* 数量「(6)」：跟分类页一样紧贴在名字后面，用次要色、等宽数字 */
+/*! imp:vendor | 数量小字用的是园方 .small 与 span，自带字号与颜色 */
 #MyTag1_dtTagList td .small,
 #MyTag1_dtTagList td span {
     flex: 0 0 auto;
@@ -1443,10 +1491,13 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     font-size: 11.5px;
     font-variant-numeric: tabular-nums;
 }
+/*! imp:vendor | #taglist 里的链接园方统一写过颜色，整块要改成本文色 */
 #taglist a { color: var(--body) !important; }
+/*! imp:vendor | 悬停色要压过 #taglist 链接的园方颜色 */
 #taglist a:hover { color: var(--accent-deep) !important; }
 
 /* ---------- 5.3 分类页（category-block） ---------- */
+/*! imp:vendor | 园方给分类块标题定了字号、字重、颜色与外边距 */
 .category-block-title {
     font-size: 15px !important;
     font-weight: 600 !important;
@@ -1456,7 +1507,9 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     padding: 0 0 10px;
     border-bottom: 1px solid var(--line);
 }
+/*! imp:vendor | 园方给分类列表容器留了内边距，要贴齐卡片 */
 .category-block-list { padding: 0 !important; }
+/*! imp:vendor | 园方给分类项链接写了颜色与行高，要换成胶囊样式 */
 .category-list-item a {
     display: block;
     padding: 8px 10px;
@@ -1468,10 +1521,12 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     line-height: 1.5;
     transition: background .16s ease, color .16s ease;
 }
+/*! imp:vendor | 悬停色要压过分类项链接的园方颜色 */
 .category-list-item a:hover {
     background: var(--accent-soft);
     color: var(--accent-deep) !important;
 }
+/*! imp:vendor | 分类数量用的是园方 .small，自带字号与颜色 */
 .category-list-item a span /* the count " (3) " */,
 .category-list-item .small {
     color: var(--meta) !important;
@@ -1480,6 +1535,7 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
 }
 
 
+/*! imp:vendor | 园方给列表标题写了外边距、内边距、字号、字重与下边框 */
 .day .postTitle {
     margin: 0 0 8px !important;
     padding: 0 !important;
@@ -1488,21 +1544,27 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     line-height: 1.5;
     border: 0 !important;
 }
+/*! imp:vendor | 标题链接园方单独给了颜色，要跟标题一致 */
 .day .postTitle a {
     color: var(--ink) !important;
     font-weight: 600;
 }
+/*! imp:vendor | 悬停色要压过标题链接的园方颜色 */
 .day .postTitle a:hover { color: var(--accent-deep) !important; }
 
+/*! imp:vendor | 园方给 .postCon 留了内边距，卡片内要贴齐 */
 .day .postCon { padding: 0 !important; }
+/*! imp:vendor | 园方给摘要定了字号、行高、颜色与外边距，要换成正文口径 */
 .day .c_b_p_desc {
     font-size: 13.5px !important;
     line-height: 1.8 !important;
     color: var(--body) !important;
     margin: 0 !important;
 }
+/*! imp:vendor | 摘要里的链接园方给了强调色，要压成统一强调色 */
 .day .c_b_p_desc a { color: var(--accent-deep) !important; font-weight: 500; }
 
+/*! imp:vendor | 园方给 .postDesc 写了背景、上下边框与居中对齐，信息栏要重排 */
 .day .postDesc {
     margin: 12px 0 0 !important;
     padding: 10px 0 0 !important;
@@ -1513,10 +1575,13 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     color: var(--meta) !important;
     text-align: left !important;
 }
+/*! imp:vendor | 信息栏链接园方单独给了颜色，要跟同行一起压暗 */
 .day .postDesc a { color: var(--meta) !important; }
+/*! imp:vendor | 悬停色要压过信息栏链接的园方颜色 */
 .day .postDesc a:hover { color: var(--accent-deep) !important; }
 
 /* 置顶徽标 */
+/*! imp:vendor | 置顶徽标塞在园方标题里，白字要压过标题链接色 */
 .pinned-post-mark {
     display: inline-block;
     background: var(--accent);
@@ -1531,7 +1596,7 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
 }
 
 /* 分页：博客园列表页上下各渲染一份，只保留下方那条（上方那份由 JS 打 .qb-pager-top） */
-.qb-pager-top { display: none !important; }
+.qb-pager-top { display: none; }
 
 .qb-pager-bar {
     margin: 10px 0 0;
@@ -1539,7 +1604,7 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     border-top: 1px solid var(--line);
     text-align: center;
 }
-.qb-pager-bar[data-qb-empty] { display: none !important; }
+.qb-pager-bar[data-qb-empty] { display: none; }
 
 .qb-pager {
     display: flex;
@@ -1569,17 +1634,17 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     background: var(--card);
-    color: var(--body) !important;
+    color: var(--body);
     font-size: 13px;
     line-height: 1;
-    text-decoration: none !important;
+    text-decoration: none;
     box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
     transition: border-color .15s ease, color .15s ease, box-shadow .15s ease, transform .15s ease;
 }
 
 .qb-pager a:hover {
     border-color: var(--accent);
-    color: var(--accent-deep) !important;
+    color: var(--accent-deep);
     transform: translateY(-1px);
     box-shadow: 0 3px 10px rgba(208, 92, 232, .16);
 }
@@ -1589,7 +1654,7 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
 .qb-pager .qb-cur {
     border-color: var(--accent);
     background: var(--accent);
-    color: #fff !important;
+    color: #fff;
     font-weight: 600;
     box-shadow: 0 2px 8px rgba(208, 92, 232, .26);
 }
@@ -1598,7 +1663,7 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
 .qb-pager .qb-dis {
     border-color: transparent;
     background: transparent;
-    color: var(--meta) !important;
+    color: var(--meta);
     opacity: .5;
     cursor: default;
 }
@@ -1638,6 +1703,7 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     border: 0;
     box-shadow: none;
 }
+/*! imp:vendor | 园方给详情页标题写了外边距、内边距、边框、字号与字重 */
 #post_detail .postTitle {
     margin: 0 0 14px !important;
     padding: 0 !important;
@@ -1647,7 +1713,9 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     line-height: 1.42;
     color: var(--ink);
 }
+/*! imp:vendor | 标题链接园方单独给了颜色，要跟标题一致 */
 #post_detail .postTitle a { color: var(--ink) !important; }
+/*! imp:vendor | 园方给详情页信息栏写了字号、颜色、外边距、下边框与对齐 */
 #post_detail .postDesc {
     font-size: 12.5px !important;
     color: var(--meta) !important;
@@ -1656,8 +1724,10 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     border-bottom: 1px solid var(--line) !important;
     text-align: left !important;
 }
+/*! imp:vendor | 信息栏链接园方单独给了颜色，要跟同行一起压暗 */
 #post_detail .postDesc a { color: var(--meta) !important; }
 
+/*! imp:vendor | 园方把正文基准字号写在同一个 id 上，改成 15px 只能硬压 */
 #cnblogs_post_body {
     font-size: 15px !important;
     line-height: 1.9;
@@ -1698,6 +1768,7 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     color: var(--code-ink);
     font-family: "JetBrains Mono", Consolas, Monaco, monospace;
 }
+/*! imp:vendor | 园方给代码块写死深色底、12px 字号与边框，部分还带 !important */
 #cnblogs_post_body pre {
     background: var(--pre-bg) !important;
     color: var(--pre-ink) !important;
@@ -1728,6 +1799,7 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
 /* 圆角与内边距交给外层容器，pre 只负责横向滚动。
    左内边距必须为 0：行号用 position:sticky 贴左，pre 有 padding 的话
    横向滚动时代码会从行号左侧那条缝里露出来。 */
+/*! imp:vendor | 园方 pre 的内边距、边框与圆角要清零，还要给 Prism 行号让出左边距 */
 #cnblogs_post_body .qb-code > pre {
     margin: 0 !important;
     padding: 14px 0 16px !important;
@@ -1744,6 +1816,7 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
    完全靠 pre 的 padding-left 留位置。左边距必须正好 3.8em ——
    少了会被 .qb-code 的 overflow:hidden 裁掉，这就是「后台开了行号却不显示」的根因；
    多了行号和代码之间会空一大块。 */
+/*! imp:vendor | Prism 行号容器是 absolute，pre 左边距不足就会被裁掉 */
 #cnblogs_post_body .qb-code > pre.line-numbers { padding-left: 3.8em !important; }
 #cnblogs_post_body .qb-code .line-numbers-rows {
     border-right: 1px solid var(--pre-line);
@@ -1751,6 +1824,7 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
 }
 #cnblogs_post_body .qb-code .line-numbers-rows > span::before { color: var(--pre-num); }
 /* 关掉行号时连园方那套一起收掉，别只关自己画的那套 */
+/*! imp:vendor | 关掉行号时要把园方那套左边距一起收掉，只关自己画的不管用 */
 #cnblogs_post_body .qb-code.no-line-numbers > pre.line-numbers { padding-left: 0 !important; }
 #cnblogs_post_body .qb-code.no-line-numbers .line-numbers-rows { display: none; }
 #cnblogs_post_body .qb-code > pre::-webkit-scrollbar { height: 9px; }
@@ -1945,6 +2019,7 @@ body.qb-dark #cnblogs_post_body .qb-copyright { border-color: rgba(255, 255, 255
 /* 博客园会给每个标题塞一个「显示目录导航」按钮（.cnblogs-toc-button）。
    桌面端左栏有目录、小屏有底部的目录抽屉，这个按钮只会让标题变成「标题 ≡」，
    两边都不需要，一律藏掉。 */
+/*! imp:vendor | 园方给这个按钮带 display:inline-block，隐藏要压过它 */
 #cnblogs_post_body .cnblogs-toc-button { display: none !important; }
 #cnblogs_post_body table {
     width: 100%;
@@ -2099,7 +2174,9 @@ body.qb-dark #cnblogs_post_body mark { background: rgba(187, 128, 9, .40); color
 }
 
 /* 文章标签 */
+/*! imp:vendor | 园方给 #EntryTag 写了 margin-top:0 且带 !important，同级才能改 */
 #EntryTag { margin: 20px 0 8px !important; font-size: 0; }
+/*! imp:vendor | 标签链接园方写在 #EntryTag a 上，胶囊样式要压过它 */
 #EntryTag a {
     display: inline-block;
     font-size: 12px;
@@ -2109,6 +2186,7 @@ body.qb-dark #cnblogs_post_body mark { background: rgba(187, 128, 9, .40); color
     background: var(--bg);
     color: var(--body) !important;
 }
+/*! imp:vendor | 悬停色要压过标签链接的园方颜色 */
 #EntryTag a:hover { background: var(--accent-soft); color: var(--accent-deep) !important; }
 
 /* 文章分类与标签（v7.25，脚本生成，插在标题与正文之间）：
@@ -2120,7 +2198,7 @@ body.qb-dark #cnblogs_post_body mark { background: rgba(187, 128, 9, .40); color
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    margin: 0 0 22px !important;
+    margin: 0 0 22px;
     font-size: 12px;
     line-height: 1.5;
 }
@@ -2129,10 +2207,10 @@ body.qb-dark #cnblogs_post_body mark { background: rgba(187, 128, 9, .40); color
     padding: 3px 10px;
     border-radius: 20px;
     background: var(--bg);
-    color: var(--body) !important;
+    color: var(--body);
     text-decoration: none;
 }
-.qb-tax a:hover { background: var(--accent-soft); color: var(--accent-deep) !important; }
+.qb-tax a:hover { background: var(--accent-soft); color: var(--accent-deep); }
 
 /* 分类用实心样式和标签区分开：一篇文只有一个分类、可以有多个标签，
    同一种样式会让读者以为它们是同类东西。 */
@@ -2141,10 +2219,10 @@ body.qb-dark #cnblogs_post_body mark { background: rgba(187, 128, 9, .40); color
     align-items: center;
     gap: 6px;
     background: var(--accent-soft);
-    color: var(--accent-deep) !important;
+    color: var(--accent-deep);
     font-weight: 600;
 }
-.qb-tax .qb-tax-cat:hover { background: var(--accent); color: #fff !important; }
+.qb-tax .qb-tax-cat:hover { background: var(--accent); color: #fff; }
 .qb-tax-dot {
     flex: none;
     width: 5px;
@@ -2166,6 +2244,7 @@ body.qb-dark #cnblogs_post_body mark { background: rgba(187, 128, 9, .40); color
 .qb-tax-more:hover { background: var(--accent-soft); color: var(--accent-deep); }
 
 /* 上一篇/下一篇 */
+/*! imp:vendor | 园方给上下篇导航写了字号、外边距、内边距与对齐 */
 #post_next_prev {
     font-size: 13px !important;
     color: var(--meta);
@@ -2175,6 +2254,7 @@ body.qb-dark #cnblogs_post_body mark { background: rgba(187, 128, 9, .40); color
     border-top: 1px solid var(--line);
     text-align: left !important;
 }
+/*! imp:vendor | 上下篇链接园方单独给了强调色，要比正文更亮 */
 #post_next_prev a { color: var(--accent-deep) !important; }
 
 /* 评论区 */
@@ -2189,6 +2269,7 @@ body.qb-dark #cnblogs_post_body mark { background: rgba(187, 128, 9, .40); color
     border-bottom: 1px solid var(--line);
 }
 .commentform { padding: 22px 24px; margin: 0 0 18px; }
+/*! imp:vendor | 园方给评论框写了宽度、边框、圆角与内边距，还带内联宽度 */
 .commentform .comment_textarea,
 .commentform textarea {
     width: 100% !important;
@@ -2199,10 +2280,12 @@ body.qb-dark #cnblogs_post_body mark { background: rgba(187, 128, 9, .40); color
     font-size: 13.5px;
     outline: none;
 }
+/*! imp:vendor | 聚焦边框要压过园方评论框自己的 :focus 样式 */
 .commentform .comment_textarea:focus,
 .commentform textarea:focus { border-color: var(--accent) !important; box-shadow: 0 0 0 3px var(--accent-soft); }
 
 /* ---------- 7. 页脚 ---------- */
+/*! imp:vendor | 园方给 #footer 铺了背景色，页脚要透出页面底色 */
 #footer {
     max-width: 1320px;
     margin: 8px auto 0;
@@ -2214,7 +2297,9 @@ body.qb-dark #cnblogs_post_body mark { background: rgba(187, 128, 9, .40); color
     background: none !important;
     border-top: 1px solid var(--line);
 }
+/*! imp:vendor | 园方给页脚链接写了颜色，要压成次要色 */
 #footer a { color: var(--meta) !important; }
+/*! imp:vendor | 悬停色要压过页脚链接的园方颜色 */
 #footer a:hover { color: var(--accent-deep) !important; }
 #footer img { vertical-align: -3px; height: 14px; }
 
@@ -2230,7 +2315,7 @@ body.qb-dark #cnblogs_post_body mark { background: rgba(187, 128, 9, .40); color
 }
 #footer .qb-credit:hover { opacity: 1; }
 #footer .qb-credit a {
-    color: var(--meta) !important;
+    color: var(--meta);
     text-decoration: none;
     border-bottom: 1px dashed transparent;
 }
@@ -2245,7 +2330,7 @@ body.qb-dark #cnblogs_post_body mark { background: rgba(187, 128, 9, .40); color
    「cnblogs-document-」+「theme」，那样像被裁掉了半截 */
 #footer .qb-credit .qb-credit-name { white-space: nowrap; }
 #footer .qb-credit a:hover {
-    color: var(--accent-deep) !important;
+    color: var(--accent-deep);
     border-bottom-color: currentColor;
 }
 
@@ -2344,6 +2429,7 @@ body.qb-dark #cnblogs_post_body mark { background: rgba(187, 128, 9, .40); color
    2) 公告/正文里用户手写的内联 style（会盖过变量）。
    这里统一兜底。
    ============================================================ */
+/*! imp:guard | 暗色下整页底色要压过 #home 的透明规则与园方白底 */
 body.qb-dark,
 body.qb-dark #home,
 body.qb-dark #main {
@@ -2351,17 +2437,20 @@ body.qb-dark #main {
 }
 
 /* 兜底：旧版页脚只在 body 上挂 qb-dark，html 底色会露白，用 :has 补一层 */
+/*! imp:guard | 旧版页脚只在 body 挂 qb-dark，html 底色露白要单独兜底 */
 html:has(> body.qb-dark) {
     background: #0d1117 !important;
 }
 
 /* 博客园默认链接色（#0000ff 之类）在暗底上过暗 */
+/*! imp:guard | 园方给正文、公告、评论链接写了蓝色，暗底上对比不足 */
 body.qb-dark #cnblogs_post_body a,
 body.qb-dark #sidebar_news a,
 body.qb-dark #blog-comments-placeholder a,
 body.qb-dark .commentform a {
     color: var(--accent) !important;
 }
+/*! imp:guard | 悬停色要压过园方链接的 :hover 与已访问色 */
 body.qb-dark #cnblogs_post_body a:hover,
 body.qb-dark #sidebar_news a:hover { color: var(--accent-deep) !important; }
 
@@ -2376,6 +2465,7 @@ body.qb-dark #cnblogs_post_body code {
     color: #e6edf3;
     border: 0;
 }
+/*! imp:guard | 园方代码块写死白底，字号还带 !important，暗色要同级覆盖 */
 body.qb-dark #cnblogs_post_body pre,
 body.qb-dark .cnblogs_code,
 body.qb-dark .cnblogs_code pre {
@@ -2384,11 +2474,13 @@ body.qb-dark .cnblogs_code pre {
     border: 1px solid var(--line) !important;
     border-radius: 10px !important;
 }
+/*! imp:guard | 园方代码工具栏铺白底，暗色下会亮一块 */
 body.qb-dark .cnblogs_code_toolbar,
 body.qb-dark .cnblogs_code_collapse {
     background: transparent !important;
     border-color: var(--line) !important;
 }
+/*! imp:guard | 工具栏链接园方写了蓝色，暗色下要压成次要色 */
 body.qb-dark .cnblogs_code_toolbar a,
 body.qb-dark .cnblogs_code_collapse { color: var(--meta) !important; }
 body.qb-dark #cnblogs_post_body table {
@@ -2404,6 +2496,7 @@ body.qb-dark #cnblogs_post_body hr { border-color: var(--line); }
 body.qb-dark #cnblogs_post_body img { background: transparent; }
 
 /* 评论区原生控件 */
+/*! imp:guard | 评论框园方写死白底深字，暗色要同级覆盖 */
 body.qb-dark .commentform textarea,
 body.qb-dark #tbCommentBody,
 body.qb-dark .comment_textarea {
@@ -2411,6 +2504,7 @@ body.qb-dark .comment_textarea {
     color: var(--body) !important;
     border-color: var(--line) !important;
 }
+/*! imp:guard | 提交按钮园方写死渐变与白字，暗色下要压过 */
 body.qb-dark .comment_btn,
 body.qb-dark #btn_comment_submit {
     background: #21262d !important;
@@ -2418,6 +2512,7 @@ body.qb-dark #btn_comment_submit {
     border: 1px solid var(--line) !important;
     border-radius: 6px !important;
 }
+/*! imp:guard | 评论条目园方写死白底与边框，暗色下要压过 */
 body.qb-dark .feedbackItem,
 body.qb-dark .blog_comment_body,
 body.qb-dark #blog-comments-placeholder .comment_item {
@@ -2425,19 +2520,23 @@ body.qb-dark #blog-comments-placeholder .comment_item {
     color: var(--body) !important;
     border-color: var(--line) !important;
 }
+/*! imp:guard | 评论操作区园方写了颜色与边框，暗色下要压过 */
 body.qb-dark .feedbackCon,
 body.qb-dark .comment_vote { background: transparent !important; }
 
 /* 公告/侧栏里用户手写的浅底内联样式：统一压成低亮面板 */
+/*! imp:guard | 公告里用户手写的内联 background，只有 !important 能盖住 */
 body.qb-dark #sidebar_news_container [style*="background"],
 body.qb-dark #blog-news [style*="background"] {
     background: rgba(255, 255, 255, .04) !important;
     color: var(--body) !important;
 }
+/*! imp:guard | 公告里用户手写的内联 color，只有 !important 能盖住 */
 body.qb-dark #sidebar_news_container [style*="color"],
 body.qb-dark #blog-news [style*="color"] {
     color: var(--body) !important;
 }
+/*! imp:guard | 公告里用户手写的内联 border-top，只有 !important 能盖住 */
 body.qb-dark #sidebar_news_container [style*="border-top"],
 body.qb-dark #blog-news [style*="border-top"] {
     border-top-color: var(--line) !important;
@@ -2488,9 +2587,11 @@ body.qb-dark #cnblogs_post_body img:hover {
     }
     #mainContent { grid-column: 2; }
     /* 两栏时右栏让位，只留左侧目录 + 正文 */
+/*! imp:layout | 桌面给侧栏设了 display:flex，窄屏隐藏要压过它 */
     #sideBarMain, #blog-calendar { display: none !important; }
 }
 @media screen and (max-width: 860px) {
+/*! imp:layout | 桌面是 grid，窄屏改纵向 flex 要压过同一 id 的 display */
     #main {
         display: flex !important;
         flex-direction: column;
@@ -2510,17 +2611,21 @@ body.qb-dark #cnblogs_post_body img:hover {
            这里补 max-width 兜底：即使宽度算成 fit-content，也不会超过容器。 */
         max-width: 100%;
     }
+/*! imp:layout | 窄屏要把摊平过的侧栏恢复成块级，得压过 #sideBar 的 contents */
     #sideBar, #sideBarMain { display: block !important; }
     /* 小屏是单列阅读，右栏整列不参与布局。
        这里必须带 !important：上一行给 #sideBarMain 的 display:block 带了 !important，
        没有它的话隐藏规则会被覆盖 —— v7.23 及以前就是这样，实测右栏 370×1408px
        整个堆在正文下面（评论排行榜、推荐排行榜…），是「移动端没优化好」的主因之一。 */
+/*! imp:layout | 上一行给 #sideBarMain 的 display:block 带了 !important，隐藏必须同级 */
     #sideBar, #qb-left, #sideBarMain { display: none !important; }
     #blog-calendar { display: none; }
     #post_detail { padding: 20px 18px; }
+/*! imp:layout | 桌面标题 26px 带 !important，窄屏降字号只能同级改 */
     #post_detail .postTitle { font-size: 21px !important; }
     /* 小屏代码块：正文一窄，13px 一行只能放下三四十个字符，
        字号降到 12px、行号留白收紧，尽量多留有效宽度。 */
+/*! imp:layout | 桌面对代码块字号也带了 !important，窄屏收字号要同级 */
     #cnblogs_post_body .qb-code > pre { font-size: 12px !important; }
     #cnblogs_post_body .qb-cl::before { padding: 0 .45em 0 10px; }
     #cnblogs_post_body .qb-cl { padding-right: 12px; }
@@ -2661,6 +2766,7 @@ body.qb-dark #cnblogs_post_body img:hover {
     font-weight: 600;
 }
 /* 抽屉打开时锁住背景滚动。锁在 html 上：iOS 对 body overflow:hidden 不生效 */
+/*! imp:guard | 抽屉打开时锁背景滚动，任何一条 overflow 规则都能破坏锁定 */
 html.qb-mtoc-lock,
 html.qb-mtoc-lock body { overflow: hidden !important; }
 
@@ -2754,6 +2860,7 @@ html.qb-mtoc-lock body { overflow: hidden !important; }
     color: var(--accent-deep);
     font-weight: 600;
 }
+/*! imp:guard | 导航抽屉锁背景滚动，与目录抽屉同一套理由 */
 html.qb-mmenu-lock,
 html.qb-mmenu-lock body { overflow: hidden !important; }
 
@@ -2856,7 +2963,9 @@ html.qb-mmenu-lock body { overflow: hidden !important; }
        （与 5.3 分类页在小屏的两列一致）。 */
     #MyTag1_dtTagList tbody { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
     #MyTag1_dtTagList td { padding: 8px 9px; }
+/*! imp:vendor | 窄屏标签页标题字号要压过桌面那条带 !important 的规则 */
     #taglist_title { font-size: 14.5px !important; gap: 2px 10px; }
+/*! imp:vendor | 窄屏 <small> 的字号同样要压过桌面那条 */
     #taglist_title small { font-size: 12px !important; }
 }
 
@@ -2865,9 +2974,12 @@ html.qb-mmenu-lock body { overflow: hidden !important; }
        15px 的字号下这 8px 大概能多放半个字，但一行能少折一次 */
     #main { padding: 10px 10px 4px; gap: 10px; }
     #post_detail { padding: 18px 15px 16px; }
+/*! imp:layout | 窄屏标题字号要压过桌面 26px 那条 */
     #post_detail .postTitle { font-size: 20px !important; line-height: 1.42; }
+/*! imp:vendor | 窄屏信息栏字号与行高要压过桌面那条 */
     #post_detail .postDesc { margin-bottom: 18px !important; font-size: 12px !important; }
     /* 手机阅读把正文提到 16px：15px 在 375 宽上偏挤，长文读起来累 */
+/*! imp:vendor | 窄屏正文字号要压过桌面 15px 那条 */
     #cnblogs_post_body { font-size: 16px !important; line-height: 1.85; }
     #cnblogs_post_body h2 { font-size: 18px; padding-left: 10px; border-left-width: 3px; }
     #cnblogs_post_body h3 { font-size: 16px; }
@@ -2910,11 +3022,13 @@ html.qb-mmenu-lock body { overflow: hidden !important; }
         --shadow: none;
         --shadow-hover: none;
     }
+/*! imp:guard | 打印底色要纯白，屏幕的暗色变量仍在生效 */
     html, body {
         background: #fff !important;
         color: #111 !important;
         font-size: 11.5pt;
     }
+/*! imp:guard | 吸顶顶栏、抽屉、回到顶部在纸上要全部消失，它们带 display:flex */
     #qb-nav, .qb-nav, #qb-left, #sideBar, #sideBarMain,
     #qb-top, .qb-mtoc, .qb-mtoc-fab, .qb-toast,
     .qb-code-bar, .qb-code-more, .qb-hanchor,
@@ -2924,6 +3038,7 @@ html.qb-mmenu-lock body { overflow: hidden !important; }
     .qb-arc-idx, #cnblogs_post_body .cnblogs-toc-button {
         display: none !important;
     }
+/*! imp:guard | 屏幕是三栏 grid，纸上必须退回单列 */
     #main {
         display: block !important;
         max-width: none;
@@ -2931,7 +3046,9 @@ html.qb-mmenu-lock body { overflow: hidden !important; }
         padding: 0;
         gap: 0;
     }
+/*! imp:guard | 屏幕上正文列有宽度约束，纸上要放开到纸张宽度 */
     #mainContent { width: 100% !important; max-width: none; }
+/*! imp:guard | 屏幕卡片带阴影、边框与内边距，纸上要摊平 */
     #post_detail, .day {
         margin: 0 !important;
         padding: 0 !important;
@@ -2939,28 +3056,36 @@ html.qb-mmenu-lock body { overflow: hidden !important; }
         background: #fff !important;
         box-shadow: none !important;
     }
+/*! imp:guard | 屏幕上标题字号带 !important，纸上要收成小四 */
     #post_detail .postTitle { font-size: 20pt !important; margin-bottom: 8pt !important; }
+/*! imp:guard | 屏幕上信息栏带下边框与颜色，纸上要压暗 */
     #post_detail .postDesc { border-bottom: 1px solid #ddd !important; }
+/*! imp:guard | 屏幕上正文是 15px 行高 1.9，纸上要换成 11pt */
     #cnblogs_post_body { font-size: 11pt !important; line-height: 1.72; color: #111 !important; }
     #cnblogs_post_body h2,
     #cnblogs_post_body h3 { break-after: avoid; page-break-after: avoid; }
     #cnblogs_post_body h2 { border-left-color: #000; }
     #cnblogs_post_body p { orphans: 3; widows: 3; }
+/*! imp:guard | 园方给正文图写了 max-width:100% 且带 !important */
     #cnblogs_post_body img {
         max-width: 100% !important;
         page-break-inside: avoid;
         break-inside: avoid;
         filter: none !important;
     }
+/*! imp:guard | 屏幕上引用块带背景与左侧色条，纸上要去掉底色 */
     #cnblogs_post_body blockquote,
     #cnblogs_post_body .qb-copyright { background: #fff !important; border-color: #ccc !important; }
+/*! imp:guard | 屏幕上链接是强调色，纸上对比不足要改深 */
     #cnblogs_post_body a { color: #000 !important; text-decoration: underline; }
 
     /* 代码块：整段印出来（展开折叠）、自动折行，不让它被纸张右边裁掉 */
+/*! imp:guard | 屏幕上折起来的代码块带高度限制，纸上要整段展开 */
     #cnblogs_post_body .qb-code.qb-folded > pre {
         max-height: none !important;
         overflow: visible !important;
     }
+/*! imp:guard | 屏幕代码块是深底白字，纸上要改浅底深字 */
     #cnblogs_post_body .qb-code > pre {
         padding-left: 0 !important;
         overflow: visible !important;
@@ -2972,31 +3097,42 @@ html.qb-mmenu-lock body { overflow: hidden !important; }
        长行一折就比行号多占一行，后面的行号整体错位。宁可这页不印行号，
        也不能让读者按错位的编号去对照代码。主题自建的行号（.qb-cl::before）是
        跟着块走的，折行不会错位，保留。 */
+/*! imp:guard | 行号分隔线在纸上不需要，颜色也要跟纸面对齐 */
     #cnblogs_post_body .qb-code .line-numbers-rows { display: none !important; }
+/*! imp:guard | 屏幕上代码块左边距是给行号留的，纸上不要这段留白 */
     #cnblogs_post_body .qb-code > pre.line-numbers { padding-left: 14px !important; }
     /* 语法高亮的 token 是按深色底配的，印在白纸上就成了浅橙 / 浅黄，
        对比度低到几乎看不见。打印时统一压成深色，只保留粗斜体。 */
+/*! imp:guard | 语法高亮 token 按深色底配色，纸上要压成深色系 */
     #cnblogs_post_body .qb-code pre,
     #cnblogs_post_body .qb-code pre * { color: #111 !important; }
+/*! imp:guard | 屏幕上一行一个 block 靠计数器，纸上要允许自动折行 */
     #cnblogs_post_body .qb-cl { background: transparent !important; }
+/*! imp:guard | 屏幕行号是 sticky 定位，纸上要回到行内 */
     #cnblogs_post_body .qb-cl::before { background: #f6f6f6 !important; color: #888 !important; }
+/*! imp:guard | 屏幕代码容器带圆角与深底，纸上要摊平成白底 */
     #cnblogs_post_body .qb-code { border-color: #ddd !important; background: #f6f6f6 !important; }
 
     /* 表格：纸面上没法横滑，去掉容器限制让它按纸张宽度排版 */
+/*! imp:guard | 纸上没法横滑，表格容器要放开宽度限制 */
     #cnblogs_post_body .qb-table-wrap {
         overflow: visible !important;
         -webkit-mask-image: none !important;
         mask-image: none !important;
     }
+/*! imp:guard | 屏幕上单元格有最小宽度，纸上要按纸张宽度收缩 */
     #cnblogs_post_body .qb-table-wrap th,
     #cnblogs_post_body .qb-table-wrap td { min-width: 0 !important; font-size: 9.5pt; }
+/*! imp:guard | 屏幕上首列是 sticky 吸附，纸上要取消定位 */
     #cnblogs_post_body .qb-table-wrap th:first-child,
     #cnblogs_post_body .qb-table-wrap td:first-child {
         position: static;
         box-shadow: none;
         background: transparent !important;
     }
+/*! imp:guard | 屏幕上表头有背景色，纸上要改成描边区分 */
     #cnblogs_post_body th { background: #f3f3f3 !important; }
+/*! imp:guard | 屏幕上单元格有内边距与边框色，纸上要收紧 */
     #cnblogs_post_body th,
     #cnblogs_post_body td { border-color: #ccc !important; }
 }

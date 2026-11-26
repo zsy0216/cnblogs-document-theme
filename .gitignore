@@ -20,6 +20,9 @@ _dev-tools/*
 !_dev-tools/probe-hosted.js
 !_dev-tools/verify-*.js
 !_dev-tools/shot-docs.js
+# CSS !important 审计脚本与预算表：构建链（gen-min.py）要用，必须入库
+!_dev-tools/audit-important.js
+!_dev-tools/important-budget.json
 
 # preview 中间文件（*-v7.html 正本入库）
 preview/_src/

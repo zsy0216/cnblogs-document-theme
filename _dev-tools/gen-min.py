@@ -1,8 +1,20 @@
 import io
 import re
+import subprocess
 
 SRC = 'css/theme-v7.css'
 OUT = 'css/theme-v7.min.css'
+
+# 压缩是发版的必经步骤，!important 的守门就挂在这里：任何一处新增没分类、
+# 没写理由、或者让某一类超预算，压缩直接失败 —— 拦在产物之前，而不是
+# 等上线后 review diff 才发现。
+_chk = subprocess.run(
+    ['node', '_dev-tools/audit-important.js', '--check'],
+    capture_output=True, text=True, encoding='utf-8')
+if _chk.stdout.strip():
+    print(_chk.stdout.strip())
+if _chk.returncode != 0:
+    raise SystemExit('!important 审计不通过：先给新规则加标记（分类 + 理由），或把它去掉')
 
 src = io.open(SRC, encoding='utf-8').read()
 
