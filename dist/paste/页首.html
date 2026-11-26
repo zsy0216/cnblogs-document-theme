@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.40 · 页首 HTML（全托管 · 通用版）
+<!-- 流苏主题 v7.41 · 页首 HTML（全托管 · 通用版）
      贴到「页首 HTML 代码」字段即可：样式和脚本都从 GitHub 仓库（jsDelivr，跟随 master）加载，不需要上传任何文件。
      配置留空就用你自己的博客信息；以后升级不用再动任何字段 —— 自动跟随作者最新版。 -->
 
@@ -69,122 +69,121 @@ window.LS_CONFIG = {
 })();
 </script>
 
+<div class="qb-nav" id="qb-nav" data-qb-pre="1"><div class="qb-nav-inner"><a class="qb-brand" href="/" data-qb-href="home"><span class="qb-logo" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width="7.4" stroke-linecap="round"><path d="M9.8 9.8 L22.2 22.2"/><path d="M22.2 9.8 L9.8 22.2"/></g><circle class="qb-logo-dot" cx="4.9" cy="27.1" r="3.1"/></svg></span><span class="qb-brand-text" data-qb-brand="1"></span></a><nav class="qb-links"><a href="/" data-qb-href="home">首页</a><a href="/" data-qb-href="archive">归档</a><a href="/" data-qb-href="categories">分类</a><a href="/" data-qb-href="tag">标签</a><a href="/" data-qb-href="rss" target="_blank" rel="noopener">RSS</a></nav><div class="qb-actions"><div class="qb-theme"><button type="button" class="qb-theme-btn" id="qb-theme-toggle" title="主题色" aria-label="切换主题色" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.4c3.5 3.7 6.1 6.7 6.1 9.9a6.1 6.1 0 0 1-12.2 0c0-3.2 2.6-6.2 6.1-9.9z"/><path d="M9.3 13.4a2.7 2.7 0 0 0 2.7 2.7" stroke-linecap="round"/></svg></button></div><a class="qb-dark-btn" id="qb-dark-toggle" href="javascript:void(0)" title="切换暗色模式" rel="nofollow noopener"><i id="qb-dark-icon">🌙</i></a></div></div></div>
+
 <script>
-/* 3) 顶栏（通用版）：解析期用 document.write 直接吐出 HTML。
-    为什么不是「先放空 div、脚本再填」：浏览器可能在空 div 解析完、填充脚本还没执行时
-    就首绘，跨页过渡正好拍在那一刻，拍到的是空条 —— 观感就是「切页时顶栏跳一下」。
-    document.write 让结构和内容在同一次解析里落地，没有中间态。
-    这里生成的 DOM 与 document-theme.js 的 renderNav() 完全同构；后者到达后会清空重建
-    （data-qb-pre=1 标记，见 footer-script），内容一致所以看不出重建，交互也一并接管。 */
 (function () {
   function esc(s) {
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;')
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
-  var cfg = window.LS_CONFIG || window.QB_CONFIG || {};
-  var n = cfg.nav || {};
+  var d = new Date(), ym = d.getFullYear() + '/' + (d.getMonth() + 1);
   var RESERVED = { p: 1, categories: 1, tag: 1, rss: 1, archive: 1, admin: 1, sitemap: 1 };
   var seg = String(location.pathname || '/').split('/').filter(Boolean);
   var APP = (seg.length && !RESERVED[String(seg[0]).toLowerCase()]) ? seg[0] : '';
   var HOME = location.origin + '/' + (APP ? APP + '/' : '');
-  var NOW = new Date();
-
-  /* 与 footer-script 的 resolveHref 同一口径：{ym} 不补零 */
+  var MAP = {
+    home: HOME,
+    archive: HOME + 'p/archive/' + ym,
+    categories: HOME + 'categories',
+    tag: HOME + 'tag',
+    rss: HOME + 'rss'
+  };
+  /* 与 document-theme.js 的 resolveHref 同一口径：{ym} 不补零 */
   function href(h) {
     return String(h == null ? '' : h).replace(/\{(ym|y|m)\}/g, function (_, k) {
-      if (k === 'y') return String(NOW.getFullYear());
-      if (k === 'm') return String(NOW.getMonth() + 1);
-      return NOW.getFullYear() + '/' + (NOW.getMonth() + 1);
+      if (k === 'y') return String(d.getFullYear());
+      if (k === 'm') return String(d.getMonth() + 1);
+      return d.getFullYear() + '/' + (d.getMonth() + 1);
     });
   }
 
-  var brand = n.brand || '';
-  if (!brand) {
-    var p = String(document.title || '').split(' - ').map(function (s) { return s.trim(); });
-    while (p.length && /^博客园$/.test(p[p.length - 1])) p.pop();
-    brand = p.length ? p[p.length - 1] : '';
+  /* 通用版的站内链接在 HTML 里是占位，这里换成当前站的绝对地址 */
+  var as = document.querySelectorAll('a[data-qb-href]');
+  for (var i = 0; i < as.length; i++) {
+    var h = MAP[as[i].getAttribute('data-qb-href')];
+    if (h) as[i].setAttribute('href', h);
+  }
+  /* 作者版：归档地址里留着 {ym} */
+  var bs = document.querySelectorAll('.qb-nav a[href*="{ym}"]');
+  for (var j = 0; j < bs.length; j++) {
+    bs[j].setAttribute('href', bs[j].getAttribute('href').replace('{ym}', ym));
   }
 
-  var MARK = '<svg width="30" height="30" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">'
-    + '<g fill="none" stroke="currentColor" stroke-width="7.4" stroke-linecap="round">'
-    + '<path d="M9.8 9.8 L22.2 22.2"/><path d="M22.2 9.8 L9.8 22.2"/></g>'
-    + '<circle class="qb-logo-dot" cx="4.9" cy="27.1" r="3.1"/></svg>';
-  var PALETTE = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" '
-    + 'stroke-width="1.9" stroke-linejoin="round">'
-    + '<path d="M12 3.4c3.5 3.7 6.1 6.7 6.1 9.9a6.1 6.1 0 0 1-12.2 0c0-3.2 2.6-6.2 6.1-9.9z"/>'
-    + '<path d="M9.3 13.4a2.7 2.7 0 0 0 2.7 2.7" stroke-linecap="round"/></svg>';
+  var n = (window.LS_CONFIG || window.QB_CONFIG || {}).nav || {};
 
-  var h = '<div class="qb-nav" id="qb-nav" data-qb-pre="1"><div class="qb-nav-inner">';
-  h += '<a class="qb-brand" href="' + esc(href(n.home || HOME)) + '">';
-  if (n.logo) {
-    h += '<span class="qb-logo"><img src="' + esc(n.logo) + '" alt="' + esc(brand)
-       + '" width="30" height="30"></span>';
-  } else if (n.mark !== false) {
-    h += '<span class="qb-logo" aria-hidden="true">' + MARK + '</span>';
-  }
-  if (brand) h += '<span class="qb-brand-text">' + esc(brand) + '</span>';
-  h += '</a>';
-
-  var links = n.links instanceof Array ? n.links : [
-    { t: '首页', h: HOME },
-    { t: '归档', h: HOME + 'p/archive/{ym}' },
-    { t: '分类', h: HOME + 'categories' },
-    { t: '标签', h: HOME + 'tag' },
-    { t: 'RSS', h: HOME + 'rss', b: 1 }
-  ];
-  if (links.length) {
-    h += '<nav class="qb-links">';
-    for (var i = 0; i < links.length; i++) {
-      var it = links[i];
-      if (!it) continue;
-      var txt = it.t || it.text;
-      if (!txt) continue;
-      h += '<a' + (it.on ? ' class="on"' : '') + ' href="' + esc(href(it.h || it.href || '#')) + '"'
-         + ((it.b || it.blank) ? ' target="_blank" rel="noopener"' : '') + '>' + esc(txt) + '</a>';
+  /* 配置里给了 nav.links 就按它重建菜单。静态 HTML 只能写默认那几条（构建时
+     不知道别人配了什么），不在这里对齐的话，脚本到达时会看到菜单整体换一套。 */
+  if (n.links instanceof Array) {
+    var box = document.querySelector('.qb-nav .qb-links');
+    if (box) {
+      var buf = '';
+      for (var k = 0; k < n.links.length; k++) {
+        var it = n.links[k];
+        if (!it) continue;
+        var txt = it.t || it.text;
+        if (!txt) continue;
+        buf += '<a' + (it.on ? ' class="on"' : '') + ' href="' + esc(href(it.h || it.href || '#')) + '"'
+             + ((it.b || it.blank) ? ' target="_blank" rel="noopener"' : '') + '>' + esc(txt) + '</a>';
+      }
+      box.innerHTML = buf;
     }
-    h += '</nav>';
   }
 
-  h += '<div class="qb-actions"><div class="qb-theme"><button type="button" class="qb-theme-btn"'
-     + ' id="qb-theme-toggle" title="主题色" aria-label="切换主题色" aria-haspopup="true"'
-     + ' aria-expanded="false">' + PALETTE + '</button></div>';
-  if (n.dark !== false) {
-    var moon = document.documentElement.classList.contains('qb-dark') ? '☀️' : '🌙';
-    h += '<a class="qb-dark-btn" id="qb-dark-toggle" href="javascript:void(0)" title="切换暗色模式"'
-       + ' rel="nofollow noopener"><i id="qb-dark-icon">' + moon + '</i></a>';
+  var bt = document.querySelector('.qb-brand-text[data-qb-brand]');
+  if (bt) {
+    /* 通用版品牌名留空（构建时不知道是谁的站），用标题里的博客名补；
+       标题也取不到就退回路径里的账号段，至少不留一条空字。 */
+    if (!bt.textContent) {
+      var p = String(document.title || '').split(' - ').map(function (s) { return s.trim(); });
+      while (p.length && /^博客园$/.test(p[p.length - 1])) p.pop();
+      bt.textContent = p.length ? p[p.length - 1] : (APP ? decodeURIComponent(APP) : '');
+    }
+    /* 配置里写了 nav.brand 而静态 HTML 是空的，同样在这里对齐 */
+    if (n.brand && bt.textContent !== n.brand) bt.textContent = n.brand;
   }
-  h += '</div></div></div>';
 
-  if (document.readyState === 'loading') document.write(h);
-  else {
-    /* 兜底：解析期已过（脚本被延后执行）时不能再 write，那会清空文档 */
-    var box = document.createElement('div');
-    box.innerHTML = h;
-    var nav = box.firstChild;
-    if (nav && document.body) document.body.insertBefore(nav, document.body.firstChild);
+  /* 静态 HTML 里是默认的十字标记；配置给了头像就换成头像，免得首帧闪一下。
+     最终形态由 document-theme.js 的 renderNav() 重建，这里只让首帧与配置一致。 */
+  if (n.logo) {
+    var lg = document.querySelector('.qb-nav .qb-logo');
+    if (lg && !lg.querySelector('img')) {
+      lg.innerHTML = '<img src="' + String(n.logo).replace(/"/g, '&quot;')
+                   + '" alt="" width="30" height="30">';
+      lg.removeAttribute('aria-hidden');
+    }
+  }
+  if (n.dark === false) {
+    var dk = document.getElementById('qb-dark-toggle');
+    if (dk && dk.parentNode) dk.parentNode.removeChild(dk);
+  }
+  if (n.mark === false && !n.logo) {
+    var mk = document.querySelector('.qb-nav .qb-logo[aria-hidden]');
+    if (mk && mk.parentNode) mk.parentNode.removeChild(mk);
+  }
+
+  if (document.documentElement.classList.contains('qb-dark')) {
+    var ic = document.getElementById('qb-dark-icon');
+    if (ic) ic.textContent = '☀️';
   }
 })();
 </script>
 
+<!-- 4) 样式与脚本：标签就是页首的原生写法，地址在这里补「到小时」的缓存键。
+     jsDelivr 给文件的缓存是浏览器 7 天 / 边缘 12 小时，换 URL 是唯一能让浏览器重新
+     取的可靠手段。按天拼过一次，一天里发第二版时浏览器仍吃旧 CSS（同一个 key、7 天
+     不过期），表现为「样式改了但页面没变」—— 所以细到小时，发版最迟 1 小时生效，
+     急着看就 Ctrl+F5。一次贴好，此后不用再动本字段。
+     · 样式 = 静态 <link>，href 先用 data: 占位（零请求），下面换成真地址；
+     · 脚本 = createElement 插入。博客园会把页首里的外部 <script src> 改写成 defer，
+       静态标签本来也等不到解析期同步；而写死一个 URL 就会被 7 天缓存钉住。
+     为什么不再用 document.write：write 会打断预加载扫描器（它一出现，后面的资源
+     发现全部推迟），而且页面源码里看不到标签本身。现在顶栏是纯静态 HTML、样式是
+     静态 <link>、脚本是标准插入，首绘前的 DOM 就是它的最终形态。 -->
+<link rel="stylesheet" id="qb-theme-css" href="data:text/css," />
 <script>
-/* 4) 同步加载：样式与脚本都从这里取，主源 + 备源，失败自动切换（不需要你上传任何文件）。
-     · 主源 = GitHub 仓库（jsDelivr 的 @master 分支）：作者 push 即发布，
-       这里永远取最新那版，你不需要为了升级再贴一次页首，也不用重贴样式字段；
-     · 备源 = 主源失效时自动接管（装配脚本按发放对象写入，见下方 FALLBACK 常量）；
-     · 主源失败过就 1 小时内直接走备源，免得每次进站都等一遍超时（记 localStorage，
-       不写 cookie，换设备互不影响，也不会把失败态永久钉死）；
-     · 地址后面拼一个「年月日时」：jsDelivr 给文件的缓存是浏览器 7 天 / 边缘 12 小时，
-       换 URL 是唯一能让浏览器重新取的可靠手段（-H 的 no-cache 只对本次请求有效）。
-       按天拼过一次，结果一天里发第二版时浏览器仍吃旧 CSS（同一个 key、7 天不过期），
-       表现为「样式改了但页面没变」—— 所以这里细到小时，发版最迟 1 小时生效，
-       急着看就 Ctrl+F5（硬刷新会跳过缓存）。一次贴好，此后不用再动本字段；
-     · 仍然必须是 document.write：博客园会把页首里的外部 <script src> 改写成 defer，
-       那样样式就排到首帧之后；内联脚本不会被改写，document.write 插入的是「解析期
-       脚本」—— 阻塞解析、按序立刻执行，顶栏/目录/侧栏/公告全部赶在首帧之前就位。
-     · 标签名拆开拼，是为了页面上不出现脚本标签的开闭字面量（HTML 校验器会误判）。 */
 (function () {
-  var s = 'script';
   var d = new Date(), pad = function (n) { return n < 10 ? '0' + n : '' + n; };
   var stamp = '' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + pad(d.getHours());
   var q = function (u) { return u + (u.indexOf('?') < 0 ? '?' : '&') + 'd=' + stamp; };
@@ -193,10 +192,9 @@ window.LS_CONFIG = {
   var CSS_M = q('https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@master/css/theme-v7.min.css');
   var CSS_F = q('https://fastly.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@master/css/theme-v7.min.css');
   var KEY = 'qb-src-fail', TTL = 3600000;
+  var head = document.head || document.documentElement;
 
-  /* 样式：解析期就写进去，和下面的脚本并行下载（不是串行等）。
-     字段里只剩闸门，正文样式全在这一份里 —— 所以它加载失败时脚本要能知道：
-     __qbCssDead=1 表示主源挂了（已换备源）、=2 表示两个源都没成。 */
+  /* 样式失败：__qbCssDead=1 表示主源挂了（已换备源）、=2 表示两个源都没成 */
   window.__qbCssDead = 0;
   window.__qbCssFail = function () {
     if (window.__qbCssDead) { window.__qbCssDead = 2; return; }
@@ -205,10 +203,13 @@ window.LS_CONFIG = {
     n.rel = 'stylesheet';
     n.href = CSS_F;
     n.onerror = function () { window.__qbCssDead = 2; };
-    (document.head || document.documentElement).appendChild(n);
+    head.appendChild(n);
   };
-  document.write('<' + 'link rel="stylesheet" id="qb-theme-css" href="' + CSS_M +
-                 '" onerror="window.__qbCssFail()">');
+  var link = document.getElementById('qb-theme-css');
+  if (link) {
+    link.onerror = window.__qbCssFail;
+    link.href = CSS_M;
+  }
 
   function recentlyFailed() {
     try {
@@ -217,20 +218,19 @@ window.LS_CONFIG = {
     } catch (e) { return false; }
   }
 
-  function write(url, tag) {
-    document.write('<' + s + ' src="' + url + '"' + (tag || '') + '><' + '/' + s + '>');
-  }
-
-  /* 主源挂了：记下时间，再异步补一份备源。
-     这里不能用 document.write —— 失败事件可能已经晚于解析期，再写会清空文档。 */
+  /* 主源挂了：记下时间，1 小时内直接走备源，免得每次进站都等一遍超时。
+     备源这一跳不挂 onerror —— 两个源都挂时会把彼此再触发一遍，无限加标签。 */
   window.__qbSrcFail = function () {
     try { localStorage.setItem(KEY, Date.now()); } catch (e) {}
-    var e = document.createElement(s);
+    var e = document.createElement('script');
     e.src = FALLBACK;
-    (document.head || document.documentElement).appendChild(e);
+    head.appendChild(e);
   };
 
-  if (recentlyFailed()) write(FALLBACK, '');
-  else write(MIRROR, ' onerror="window.__qbSrcFail()"');
+  var dead = recentlyFailed();
+  var s = document.createElement('script');
+  s.src = dead ? FALLBACK : MIRROR;
+  if (!dead) s.onerror = window.__qbSrcFail;
+  head.appendChild(s);
 })();
 </script>

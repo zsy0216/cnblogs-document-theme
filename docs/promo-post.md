@@ -48,7 +48,7 @@
 | 步骤 | 贴到哪 | 贴什么 | 大小 |
 |:---:|:---|:---|---:|
 | 1 | 页面定制 CSS 代码 | `dist/paste/样式.min.css` | 3 KB |
-| 2 | 页首 HTML 代码 | `dist/paste/页首.html` | 11.5 KB |
+| 2 | 页首 HTML 代码 | `dist/paste/页首.html` | 12.5 KB |
 | 3 | 页脚 HTML 代码 / 公告 | 全选删除（公告留空即可） | — |
 
 保存后前台 `Ctrl+F5` 强刷。
