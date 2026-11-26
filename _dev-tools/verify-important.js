@@ -169,12 +169,21 @@ const COLLECT = (props) => {
 async function snap(browser, html, cssList, dark) {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, deviceScaleFactor: 1 });
   const p = await ctx.newPage();
+  /* 外链字体/图片一律掐掉：A、B 是两次独立渲染，任何「谁先加载完」的差异
+     都会算成布局差异。曾经因为中文字体回落时机不同，同一条规则被误判成
+     「#main 矮了 856px」，重跑一次又全绿 —— 假红比漏报更浪费人。 */
+  await p.route('**/*', (route) => {
+    const t = route.request().resourceType();
+    if (t === 'image' || t === 'font' || t === 'media') return route.abort();
+    return route.continue();
+  });
   await p.setContent(html, { waitUntil: 'load' });
   for (const f of cssList) await p.addStyleTag({ path: f });
   if (dark) await p.evaluate(() => document.body.classList.add('qb-dark', 'has-navbar'));
   // 关掉动画：否则 fade-in 的中间帧会让 opacity 差一点
   await p.addStyleTag({ content: '*,*::before,*::after{animation:none !important;transition:none !important}' });
-  await p.waitForTimeout(120);
+  await p.evaluate(() => (document.fonts ? document.fonts.ready : null));
+  await p.waitForTimeout(180);
   const data = await p.evaluate(COLLECT, PROPS);
   await ctx.close();
   return data;

@@ -102,7 +102,11 @@ async function open(browser, width, height) {
       const r = panel.getBoundingClientRect();
       return {
         open: root.classList.contains('open'),
+        /* v7.54：隐藏态用 inert，不再用 aria-hidden 包可聚焦元素 */
+        inert: root.hasAttribute('inert'),
         aria: root.getAttribute('aria-hidden'),
+        activeIn: root.contains(document.activeElement),
+        activeId: document.activeElement && document.activeElement.id,
         expanded: document.getElementById('qb-burger').getAttribute('aria-expanded'),
         locked: document.documentElement.classList.contains('qb-mmenu-lock'),
         panelX: Math.round(r.left),
@@ -119,7 +123,9 @@ async function open(browser, width, height) {
       };
     });
     ck('抽屉已打开', o.open, o.open);
-    ck('aria-hidden=false', o.aria === 'false', o.aria);
+    ck('打开后不再是 inert', o.inert === false, o.inert);
+    ck('已经不用 aria-hidden', o.aria === null, o.aria);
+    ck('焦点已进入抽屉', o.activeIn, o.activeId);
     ck('按钮 aria-expanded=true', o.expanded === 'true', o.expanded);
     ck('背景已锁滚动', o.locked, o.locked);
     ck('抽屉从右侧滑入并贴合边缘', o.panelX + o.panelW >= o.vw - 1, [o.panelX, o.panelW, o.vw]);

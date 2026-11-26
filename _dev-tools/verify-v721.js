@@ -155,9 +155,15 @@ async function open(browser, opts = {}) {
     await p.waitForTimeout(320);
     const o = await p.evaluate(() => {
       const sheet = document.querySelector('.qb-mtoc-sheet').getBoundingClientRect();
+      const root = document.getElementById('qb-mtoc');
       return {
-        open: document.getElementById('qb-mtoc').classList.contains('open'),
-        aria: document.getElementById('qb-mtoc').getAttribute('aria-hidden'),
+        open: root.classList.contains('open'),
+        /* v7.54：inert 取代 aria-hidden */
+        inert: root.hasAttribute('inert'),
+        aria: root.getAttribute('aria-hidden'),
+        activeIn: root.contains(document.activeElement),
+        activeText: (document.activeElement && document.activeElement.textContent) || '',
+        onText: (document.querySelector('.qb-mtoc-list a.on') || {}).textContent || '',
         lock: document.documentElement.classList.contains('qb-mtoc-lock'),
         top: Math.round(sheet.top),
         bottom: Math.round(sheet.bottom),
@@ -166,7 +172,11 @@ async function open(browser, opts = {}) {
       };
     });
     expect('点按钮打开', o.open, true);
-    expect('aria-hidden 同步', o.aria, 'false');
+    expect('打开后不再是 inert', o.inert, false);
+    expect('已经不用 aria-hidden', o.aria, null);
+    expect('焦点进入抽屉', o.activeIn, true);
+    /* 焦点落在当前高亮节：spy 已把它滚进视口，焦点必须与滚动同项 */
+    expect('焦点即当前节', o.activeText, o.onText);
     expect('背景滚动被锁', o.lock, true);
     truthy('抽屉贴底: ' + o.bottom + ' / ' + o.vh, Math.abs(o.bottom - o.vh) <= 1);
     truthy('抽屉在视口内: top=' + o.top, o.top >= 0);

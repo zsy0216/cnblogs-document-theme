@@ -12,6 +12,8 @@
  *   F nav.dark:false：按钮被移除且不报错
  *   G 主题色面板（v7.53）：radiogroup / radio 角色、漫游 tabindex、打开即聚焦选中项、
  *     方向键（含首尾循环）切换并当场生效、Home/End、Esc 与 Tab 离开收起并回焦
+ *   H 移动端抽屉（v7.54）：隐藏态是 inert 而非 aria-hidden、inert 下链接拿不到焦点、
+ *     打开后焦点进入抽屉、Tab/Shift+Tab 在抽屉内循环不外溢、Esc 与遮罩关闭都回焦触发按钮
  *
  * 假页用的是「页首字段」的真实前半段（配置 + 首帧暗色 + 静态顶栏 + NAV_FIXUP），
  * CSS/JS 走本地 dist —— 测的就是读者那条链路，不是另写一份理想结构。
@@ -41,7 +43,8 @@ const SKELETON = `<div id="page_begin_html"></div>
 <div id="main"><div id="mainContent"><div class="forFlow">
 <div id="post_detail"><div id="topics"><div class="post">
 <h1 class="postTitle"><a id="cb_post_title_url" href="https://www.cnblogs.com/zhangshuaiyin/p/fake.html"><span>暗色开关语义</span></a></h1>
-<div class="postBody"><div id="cnblogs_post_body" class="blogpost-body"><p>${PARA}</p><h2>小节</h2><p>${PARA}</p></div></div>
+<div class="postBody"><div id="cnblogs_post_body" class="blogpost-body"><p>${PARA}</p><h2>小节一</h2><p>${PARA}</p>
+<h2>小节二</h2><p>${PARA}</p><h3>小节三</h3><p>${PARA}</p></div></div>
 <div class="postDesc">posted @ <span id="post-date" data-date-updated="2026-11-26 20:00">2026-11-26 20:00</span>&nbsp;
 <a href="https://www.cnblogs.com/zhangshuaiyin">Ep流苏</a>&nbsp;阅读(<span id="post_view_count">1</span>)</div>
 </div></div></div></div></div>
@@ -83,7 +86,7 @@ function lacks(label, text, needle) {
  */
 async function open(browser, o = {}) {
   const ctx = await browser.newContext({
-    viewport: { width: 1440, height: 900 },
+    viewport: o.viewport || { width: 1440, height: 900 },
     colorScheme: o.scheme || 'light',
   });
   if (o.dark != null) {
@@ -462,6 +465,208 @@ function state(p) {
     expect('点色点回焦', mouse.active, 'qb-theme-toggle');
     expect('点色点选中态', mouse.checked, 'teal');
     expect('点色点生效', mouse.accent, '#0d9488');
+    expect('无脚本异常', errs.join('|'), '');
+    await p.context().close();
+  }
+
+  /* ---------- H. 移动端抽屉：inert + 焦点陷阱 ---------- */
+  console.log('\n[H] 移动端抽屉：inert 取代 aria-hidden，Tab 在抽屉内循环');
+  {
+    const { p, errs } = await open(browser, { viewport: { width: 390, height: 760 } });
+
+    const shut = await p.evaluate(() => {
+      const g = (id) => {
+        const r = document.getElementById(id);
+        return {
+          exists: !!r,
+          inert: r.hasAttribute('inert'),
+          aria: r.getAttribute('aria-hidden'),
+          vis: getComputedStyle(r).visibility,
+        };
+      };
+      return { mtoc: g('qb-mtoc'), mmenu: g('qb-mmenu') };
+    });
+    truthy('目录抽屉已建', shut.mtoc.exists);
+    truthy('导航抽屉已建', shut.mmenu.exists);
+    expect('目录抽屉隐藏态是 inert', shut.mtoc.inert, true);
+    expect('导航抽屉隐藏态是 inert', shut.mmenu.inert, true);
+    /* aria-hidden 与 inert 双写没有意义，留着反而容易在打开时忘删 */
+    expect('目录抽屉不再写 aria-hidden', shut.mtoc.aria, null);
+    expect('导航抽屉不再写 aria-hidden', shut.mmenu.aria, null);
+    /* 老浏览器降级靠这条：inert 不被支持时它是唯一把节点移出 tab 序的机制 */
+    expect('降级仍有 visibility:hidden', shut.mtoc.vis, 'hidden');
+
+    /* inert 的核心承诺：装在里面也拿不到焦点。若只写了属性没生效，这条会红 */
+    const grabbed = await p.evaluate(() => {
+      const a = document.querySelector('#qb-mtoc .qb-mtoc-list a');
+      a.focus();
+      const m = document.querySelector('#qb-mmenu .qb-mmenu-list a');
+      m.focus();
+      return { toc: document.activeElement === a, menu: document.activeElement === m };
+    });
+    expect('inert 下目录链接拿不到焦点', grabbed.toc, false);
+    expect('inert 下导航链接拿不到焦点', grabbed.menu, false);
+
+    /* ---- 目录抽屉 ---- */
+    await p.focus('#qb-mtoc-fab');
+    await p.keyboard.press('Enter');
+    await p.waitForTimeout(320);
+    const tocOpen = await p.evaluate(() => {
+      const root = document.getElementById('qb-mtoc');
+      const links = [].slice.call(root.querySelectorAll('.qb-mtoc-list a'));
+      const act = document.activeElement;
+      return {
+        open: root.classList.contains('open'),
+        inert: root.hasAttribute('inert'),
+        expanded: document.getElementById('qb-mtoc-fab').getAttribute('aria-expanded'),
+        inDrawer: root.contains(act),
+        onLink: links.indexOf(act),
+        isCurrent: act.classList.contains('on'),
+        checked: links.filter((a) => a.classList.contains('on')).length,
+      };
+    });
+    expect('回车打开目录抽屉', tocOpen.open, true);
+    expect('打开时解掉 inert', tocOpen.inert, false);
+    expect('aria-expanded=true', tocOpen.expanded, 'true');
+    expect('焦点进入抽屉', tocOpen.inDrawer, true);
+    /* 落点是「当前节」而不是固定第一项：spy 会把当前节滚进视口，
+       焦点若停在顶上，键盘读者的焦点环就在视口外 */
+    expect('焦点落在目录链接上', tocOpen.onLink >= 0, true);
+    expect('落在当前高亮的节', tocOpen.isCurrent, true);
+    expect('高亮只一条', tocOpen.checked, 1);
+
+    /* Tab 循环：连按 8 次（条目 3 + 关闭 1，够绕两圈）都不该跑出抽屉 */
+    const stay = [];
+    for (let i = 0; i < 8; i++) {
+      await p.keyboard.press('Tab');
+      stay.push(await p.evaluate(() => {
+        const root = document.getElementById('qb-mtoc');
+        return root.contains(document.activeElement);
+      }));
+    }
+    expect('Tab 8 次都没跑出抽屉', stay.every(Boolean), true);
+
+    /* Shift+Tab 同理，反向也不漏 */
+    const back = [];
+    for (let i = 0; i < 6; i++) {
+      await p.keyboard.press('Shift+Tab');
+      back.push(await p.evaluate(() => {
+        const root = document.getElementById('qb-mtoc');
+        return root.contains(document.activeElement);
+      }));
+    }
+    expect('Shift+Tab 6 次都没跑出抽屉', back.every(Boolean), true);
+
+    /* 首尾互跳：在最后一项上 Tab 应回到第一个可聚焦元素（关闭按钮） */
+    const wrap = await p.evaluate(() => {
+      const root = document.getElementById('qb-mtoc');
+      const links = [].slice.call(root.querySelectorAll('.qb-mtoc-list a'));
+      links[links.length - 1].focus();
+      return document.activeElement === links[links.length - 1];
+    });
+    expect('先落到末项', wrap, true);
+    await p.keyboard.press('Tab');
+    await p.waitForTimeout(60);
+    const toFirst = await p.evaluate(() => {
+      const root = document.getElementById('qb-mtoc');
+      const first = root.querySelector('.qb-mtoc-x');
+      return { isClose: document.activeElement === first, inDrawer: root.contains(document.activeElement) };
+    });
+    expect('末项 Tab 回绕到抽屉第一个控件（关闭）', toFirst.isClose + '/' + toFirst.inDrawer, 'true/true');
+
+    /* Esc：收起 + 焦点回触发按钮 + 重新 inert */
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(200);
+    const tocClosed = await p.evaluate(() => ({
+      open: document.getElementById('qb-mtoc').classList.contains('open'),
+      inert: document.getElementById('qb-mtoc').hasAttribute('inert'),
+      active: document.activeElement.id,
+      expanded: document.getElementById('qb-mtoc-fab').getAttribute('aria-expanded'),
+      lock: document.documentElement.classList.contains('qb-mtoc-lock'),
+    }));
+    expect('Esc 收起', tocClosed.open, false);
+    expect('收起后重新 inert', tocClosed.inert, true);
+    expect('Esc 后焦点回到悬浮按钮', tocClosed.active, 'qb-mtoc-fab');
+    expect('aria-expanded 归位', tocClosed.expanded, 'false');
+    expect('滚动锁已解', tocClosed.lock, false);
+
+    /* 键盘回车选一条：跳转后焦点必须跟着到目标标题，而不是掉回 body */
+    await p.keyboard.press('Enter');
+    await p.waitForTimeout(320);
+    const hit = await p.evaluate(() => {
+      const a = document.querySelectorAll('.qb-mtoc-list a')[1];
+      a.focus();
+      return a.getAttribute('data-t');
+    });
+    await p.keyboard.press('Enter');
+    await p.waitForTimeout(500);
+    const jumped = await p.evaluate((id) => {
+      const act = document.activeElement;
+      return {
+        open: document.getElementById('qb-mtoc').classList.contains('open'),
+        id: act && act.id,
+        tag: act && act.tagName,
+        tabindex: act && act.getAttribute('tabindex'),
+      };
+    }, hit);
+    expect('键盘选条后收起', jumped.open, false);
+    expect('焦点落到目标标题', jumped.id, hit);
+    expect('落点是标题元素', jumped.tag, 'H2');
+    expect('标题临时可聚焦', jumped.tabindex, '-1');
+
+    /* ---- 导航抽屉 ---- */
+    await p.focus('#qb-burger');
+    await p.keyboard.press('Enter');
+    await p.waitForTimeout(320);
+    const menuOpen = await p.evaluate(() => {
+      const root = document.getElementById('qb-mmenu');
+      const links = [].slice.call(root.querySelectorAll('.qb-mmenu-list a'));
+      return {
+        open: root.classList.contains('open'),
+        inert: root.hasAttribute('inert'),
+        inDrawer: root.contains(document.activeElement),
+        idx: links.indexOf(document.activeElement),
+      };
+    });
+    expect('回车打开导航抽屉', menuOpen.open, true);
+    expect('打开时解掉 inert', menuOpen.inert, false);
+    expect('焦点进入抽屉', menuOpen.inDrawer, true);
+    expect('落点是第一个导航链接', menuOpen.idx, 0);
+
+    const stay2 = [];
+    for (let i = 0; i < 10; i++) {
+      await p.keyboard.press('Tab');
+      stay2.push(await p.evaluate(() => document.getElementById('qb-mmenu').contains(document.activeElement)));
+    }
+    expect('Tab 10 次都没跑出导航抽屉', stay2.every(Boolean), true);
+
+    /* 遮罩关闭：焦点同样要回汉堡按钮 */
+    await p.click('.qb-mmenu-mask', { position: { x: 20, y: 400 } });
+    await p.waitForTimeout(260);
+    const menuClosed = await p.evaluate(() => ({
+      open: document.getElementById('qb-mmenu').classList.contains('open'),
+      inert: document.getElementById('qb-mmenu').hasAttribute('inert'),
+      active: document.activeElement.id,
+      lock: document.documentElement.classList.contains('qb-mmenu-lock'),
+    }));
+    expect('点遮罩收起', menuClosed.open, false);
+    expect('收起后重新 inert', menuClosed.inert, true);
+    expect('点遮罩后焦点回汉堡按钮', menuClosed.active, 'qb-burger');
+    expect('滚动锁已解', menuClosed.lock, false);
+
+    /* 关着的时候，从紧邻抽屉的元素按下 Tab 也不会落进抽屉。
+       inert 的「不可聚焦」与「Tab 跳过」是同一机制，上面两条编程聚焦已证明；
+       这里再补一次真实键盘路径，防的是「属性写了但没生效」这种假阳性 */
+    await p.focus('#qb-mtoc-fab');
+    await p.keyboard.press('Tab');
+    await p.waitForTimeout(80);
+    const stray = await p.evaluate(() => ({
+      inToc: document.getElementById('qb-mtoc').contains(document.activeElement),
+      inMenu: document.getElementById('qb-mmenu').contains(document.activeElement),
+      active: document.activeElement.tagName + '#' + (document.activeElement.id || ''),
+    }));
+    expect('从悬浮按钮 Tab 不进目录抽屉', stray.inToc, false);
+    expect('也不进导航抽屉', stray.inMenu, false);
     expect('无脚本异常', errs.join('|'), '');
     await p.context().close();
   }

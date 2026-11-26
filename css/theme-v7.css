@@ -1,6 +1,6 @@
 /* ============================================================
-   流苏主题 v7.53 · 2026-11-26
-   最近：主题色面板改为 radiogroup + radio，补方向键与焦点管理
+   流苏主题 v7.54 · 2026-11-26
+   最近：移动端抽屉改用 inert + 焦点陷阱，关闭回焦触发按钮
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
    ------------------------------------------------------------
@@ -2907,6 +2907,21 @@ html.qb-mtoc-lock body { overflow: hidden !important; }
 /*! imp:guard | 导航抽屉锁背景滚动，与目录抽屉同一套理由 */
 html.qb-mmenu-lock,
 html.qb-mmenu-lock body { overflow: hidden !important; }
+
+/* 抽屉里的键盘焦点环（v7.54）。
+   两处抽屉都是 role="dialog" 的焦点陷阱，Tab 只在这几个控件之间转 ——
+   「我现在停在哪一条」全靠这条环。默认的 -webkit-focus-ring-color 在暗色面板
+   （--card 深灰）上几乎看不见，所以统一换成强调色。
+   触发按钮（悬浮目录 / 汉堡）也一并给：它们现在是每次 Tab 进入抽屉的出口。 */
+.qb-mtoc-list a:focus-visible,
+.qb-mmenu-list a:focus-visible,
+.qb-mtoc-x:focus-visible,
+.qb-mmenu-x:focus-visible,
+.qb-mtoc-fab:focus-visible,
+.qb-burger:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
 
 /* 续读提示：底部居中的轻提示，不挡正文（v7.21 脚本 7.2 用） */
 .qb-toast {

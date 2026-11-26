@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.53 · 2026-11-26 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.54 · 2026-11-26 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -1431,6 +1431,62 @@ var ul = li && li.parentNode;
 if (ul && /^(UL|OL)$/.test(ul.tagName)) ul.classList.add('qb-tasklist');
 }
 }
+var HAS_INERT = typeof HTMLElement !== 'undefined' && 'inert' in HTMLElement.prototype;
+var FOCUS_SEL = 'a[href],area[href],button:not([disabled]),input:not([disabled]),' +
+'select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+function focusables(box) {
+var all = box.querySelectorAll(FOCUS_SEL), out = [];
+for (var i = 0; i < all.length; i++) {
+if (all[i].getClientRects().length) out.push(all[i]);
+}
+return out;
+}
+function canFocus(el) {
+return !!(el && typeof el.focus === 'function' && el.getClientRects &&
+el.getClientRects().length);
+}
+function makeDrawer(root, trigger) {
+var opener = null;
+function isOpen() { return root.classList.contains('open'); }
+var api = {
+isOpen: isOpen,
+enter: function (prefer) {
+var act = document.activeElement;
+opener = (act && act !== document.body && act !== document.documentElement) ? act : null;
+if (HAS_INERT) root.removeAttribute('inert');
+root.classList.add('open');
+if (canFocus(prefer)) { prefer.focus(); return; }
+var list = focusables(root), first = null;
+for (var i = 0; i < list.length; i++) {
+if (list[i].tagName === 'A') { first = list[i]; break; }
+}
+var t = first || list[0];
+if (t) t.focus();
+},
+leave: function (opt) {
+if (!isOpen()) return;
+var back = (opt && opt.to === null) ? null
+: (opt && opt.to) || opener || trigger;
+root.classList.remove('open');
+if (canFocus(back)) back.focus();
+if (HAS_INERT) root.setAttribute('inert', '');
+opener = null;
+},
+onKeydown: function (e) {
+if (e.key !== 'Tab' || !isOpen()) return;
+var list = focusables(root);
+if (!list.length) { e.preventDefault(); return; }
+var first = list[0], last = list[list.length - 1];
+var inside = root.contains(document.activeElement);
+if (e.shiftKey) {
+if (!inside || document.activeElement === first) { e.preventDefault(); last.focus(); }
+} else if (!inside || document.activeElement === last) {
+e.preventDefault(); first.focus();
+}
+}
+};
+return api;
+}
 var MTOC_MQ = window.matchMedia ? window.matchMedia('(max-width: 860px)') : null;
 function initMobileToc() {
 var src = document.querySelector('#qb-left .qb-toc-list');
@@ -1450,7 +1506,8 @@ fab.innerHTML =
 document.body.appendChild(fab);
 var root = mk('div', 'qb-mtoc');
 root.id = 'qb-mtoc';
-root.setAttribute('aria-hidden', 'true');
+var dr = makeDrawer(root, fab);
+if (HAS_INERT) root.setAttribute('inert', '');
 var mask = mk('div', 'qb-mtoc-mask');
 var sheet = mk('div', 'qb-mtoc-sheet');
 sheet.setAttribute('role', 'dialog');
@@ -1481,30 +1538,30 @@ sheet.appendChild(list);
 root.appendChild(mask);
 root.appendChild(sheet);
 document.body.appendChild(root);
-function close() {
+function close(opt) {
 if (!root.classList.contains('open')) return;
-root.classList.remove('open');
-root.setAttribute('aria-hidden', 'true');
+dr.leave(opt);
 fab.setAttribute('aria-expanded', 'false');
 document.documentElement.classList.remove('qb-mtoc-lock');
 }
 function open() {
-root.classList.add('open');
-root.setAttribute('aria-hidden', 'false');
 fab.setAttribute('aria-expanded', 'true');
 document.documentElement.classList.add('qb-mtoc-lock');
-spy();
+dr.enter(spy() || null);
 }
 fab.addEventListener('click', function () {
 if (root.classList.contains('open')) { close(); } else { open(); }
 });
-mask.addEventListener('click', close);
-x.addEventListener('click', close);
+mask.addEventListener('click', function () { close(); });
+x.addEventListener('click', function () { close(); });
+root.addEventListener('keydown', dr.onKeydown);
 document.addEventListener('keydown', function (e) {
 if (e.key === 'Escape') close();
 });
 if (MTOC_MQ && MTOC_MQ.addEventListener) {
-MTOC_MQ.addEventListener('change', function (e) { if (!e.matches) close(); });
+MTOC_MQ.addEventListener('change', function (e) {
+if (!e.matches) close({ to: null });
+});
 }
 list.addEventListener('click', function (e) {
 var a = e.target.closest ? e.target.closest('a') : null;
@@ -1512,7 +1569,12 @@ if (!a) return;
 var t = document.getElementById(a.getAttribute('data-t'));
 if (!t) return;
 e.preventDefault();
-close();
+if (e.detail === 0) {
+if (t.tabIndex < 0 && !t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1');
+close({ to: t });
+} else {
+close({ to: null });
+}
 window.scrollTo({
 top: t.getBoundingClientRect().top + window.pageYOffset - 64,
 behavior: 'smooth'
@@ -1525,7 +1587,7 @@ var h = document.getElementById(a.getAttribute('data-t'));
 if (h) heads.push({ h: h, a: a });
 });
 function spy() {
-if (!heads.length) return;
+if (!heads.length) return null;
 var line = 110, cur = heads[0].a;
 heads.forEach(function (it) {
 if (line >= it.h.getBoundingClientRect().top) cur = it.a;
@@ -1540,6 +1602,7 @@ if (cur && (cur.offsetTop > list.scrollTop + list.clientHeight - 48 ||
 cur.offsetTop < list.scrollTop)) {
 list.scrollTop = Math.max(0, cur.offsetTop - list.clientHeight / 2);
 }
+return cur;
 }
 onScroll(spy, 'toc-drawer');
 }
@@ -1562,7 +1625,8 @@ btn.innerHTML =
 (actions || inner).appendChild(btn);
 var root = mk('div', 'qb-mmenu');
 root.id = 'qb-mmenu';
-root.setAttribute('aria-hidden', 'true');
+var dr = makeDrawer(root, btn);
+if (HAS_INERT) root.setAttribute('inert', '');
 var mask = mk('div', 'qb-mmenu-mask');
 var panel = mk('div', 'qb-mmenu-panel');
 panel.setAttribute('role', 'dialog');
@@ -1591,32 +1655,38 @@ root.appendChild(mask);
 root.appendChild(panel);
 document.body.appendChild(root);
 function open() {
-root.classList.add('open');
-root.setAttribute('aria-hidden', 'false');
 btn.setAttribute('aria-expanded', 'true');
 document.documentElement.classList.add('qb-mmenu-lock');
+dr.enter(null);
 }
-function close() {
+function close(opt) {
 if (!root.classList.contains('open')) return;
-root.classList.remove('open');
-root.setAttribute('aria-hidden', 'true');
+dr.leave(opt);
 btn.setAttribute('aria-expanded', 'false');
 document.documentElement.classList.remove('qb-mmenu-lock');
 }
 btn.addEventListener('click', function () {
 if (root.classList.contains('open')) close(); else open();
 });
-mask.addEventListener('click', close);
-x.addEventListener('click', close);
+mask.addEventListener('click', function () { close(); });
+x.addEventListener('click', function () { close(); });
+root.addEventListener('keydown', dr.onKeydown);
 list.addEventListener('click', function (e) {
 var a = e.target.closest ? e.target.closest('a') : null;
-if (a) close();
+if (!a) return;
+var href = a.getAttribute('href') || '';
+var same = (e.detail === 0 && href.charAt(0) === '#')
+? document.getElementById(href.slice(1)) : null;
+if (same && same.tabIndex < 0 && !same.hasAttribute('tabindex')) {
+same.setAttribute('tabindex', '-1');
+}
+close({ to: same });
 });
 document.addEventListener('keydown', function (e) {
 if (e.key === 'Escape') close();
 });
 var mq = window.matchMedia('(max-width: 860px)');
-var onMq = function () { if (!mq.matches) close(); };
+var onMq = function () { if (!mq.matches) close({ to: null }); };
 if (mq.addEventListener) mq.addEventListener('change', onMq);
 else if (mq.addListener) mq.addListener(onMq);
 document.documentElement.classList.add('qb-mnav');
