@@ -1,0 +1,82 @@
+name: 报告 Bug
+description: 主题显示不对、报错、样式乱了…… 按模板填，我能更快定位
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先谢过你花时间报问题。填得越全，我能越快复现 —— 尤其是**版本**和**复现链接**两样，缺了基本只能靠猜。
+
+        提交前可以顺手确认一下：清掉博客园后台两个字段里的旧版内联脚本（页脚若残留旧脚本，会和新版各建一套右栏打架），再 Ctrl+F5 硬刷新看看是不是还在。
+
+  - type: input
+    id: version
+    attributes:
+      label: 主题版本
+      description: 打开任意一页，右键「查看网页源代码」搜 `流苏主题 v7.` 就能看到；托管版也能在 CDN 上直接看 `dist/v.json`。
+      placeholder: 例如 v7.55
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: 安装形态
+      description: 贴进后台的是哪种？不清楚就看页首字段里有没有 `document-theme.js` 的外链。
+      options:
+        - 托管版（跟随 @master，页首用 CDN 外链）
+        - 内联版（脚本全贴进页脚字段）
+        - 混合版（样式贴 CSS 字段，脚本仍托管）
+        - 钉版（引用了 tag 或提交 SHA）
+        - 不确定
+    validations:
+      required: true
+
+  - type: input
+    id: url
+    attributes:
+      label: 复现页面链接
+      description: 出问题的那一页完整地址，最好能直接打开。首页或任意文章/归档/分类页都行。
+      placeholder: https://www.cnblogs.com/你的博客名/p/12345.html
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: 问题描述
+      description: 发生了什么、你期望是什么。附图可以直接粘贴或拖进来。
+      placeholder: |
+        比如：右栏在手机上看不见了；暗色模式切了没反应；文章目录点不动……
+    validations:
+      required: true
+
+  - type: textarea
+    id: console
+    attributes:
+      label: 控制台信息
+      description: F12 打开开发者工具 → Console 标签，把红色的报错贴进来；Network 里若看到 404/加载失败的请求也一并贴。没有报错就写「无」。
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤（可选）
+      description: 按什么顺序点/切能稳定复现。写不出就跳过，前面几项已经够用。
+      placeholder: |
+        1. 打开某页
+        2. 点「切换暗色模式」
+        3. 观察到……
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 已清空页脚里的旧版内联脚本并 Ctrl+F5 硬刷新，问题仍在
+          required: true
