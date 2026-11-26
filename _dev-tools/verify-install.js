@@ -5,7 +5,7 @@
  * 别人照 README 贴完，顶栏写着「Ep流苏」、头像是作者的头像、菜单全指向作者博客 ——
  * 那不叫装好了，叫把别人的站套在自己域名上。v7.27 拆成两份：
  *   dist/paste/页首.html          通用版：配置整块注释掉，靠脚本按当前站点推导
- *   dist/paste/页首-我的站.html    作者版：作者自己的品牌 / 头像 / 公告 / 菜单
+ *   dist/author/页首-我的站.html  作者版：作者自己的品牌 / 头像 / 公告 / 菜单
  *
  * 要钉住的：
  *   静态 ① 通用版里不该出现作者的域名、博客名、GitHub、博客 ID、头像 icon
@@ -20,7 +20,7 @@ const { chromium } = require('playwright-core');
 const ROOT = 'E:/Documents/WorkBuddy/2026-10-11-15-08-36/blogcn-nicen-theme/';
 const BUNDLE = fs.readFileSync(ROOT + 'dist/document-theme.js', 'utf8');
 const HEAD_GENERIC = fs.readFileSync(ROOT + 'dist/paste/页首.html', 'utf8');
-const HEAD_AUTHOR = fs.readFileSync(ROOT + 'dist/paste/页首-我的站.html', 'utf8');
+const HEAD_AUTHOR = fs.readFileSync(ROOT + 'dist/author/页首-我的站.html', 'utf8');
 const REPO = 'https://github.com/zsy0216/cnblogs-document-theme';
 
 /* 别人的站：域名、博客名、公告、文章都得是「不是作者」的 */
@@ -142,7 +142,7 @@ async function open(browser, head) {
     const pin = JSON.parse(fs.readFileSync(ROOT + '_dev-tools/pin.json', 'utf8'));
     const heads = {
       '通用版': fs.readFileSync(ROOT + 'dist/paste/pin/页首.html', 'utf8'),
-      '作者版': fs.readFileSync(ROOT + 'dist/paste/pin/页首-我的站.html', 'utf8'),
+      '作者版': fs.readFileSync(ROOT + 'dist/author/pin/页首-我的站.html', 'utf8'),
     };
     const shas = [pin.files.css.sha384, pin.files.js.sha384];
     Object.keys(heads).forEach((who) => {

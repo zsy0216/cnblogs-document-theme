@@ -14,10 +14,11 @@
     dist/paste/页首.html          = 「页首 HTML 代码」字段（通用版，发给别人用）：
                                     配置整块留空，脚本按当前站点推导品牌名与站内链接；
                                     js 从 jsDelivr 取，主源 cdn、备源 fastly，都跟随 @master。
-    dist/paste/页首-我的站.html    = 同一套模板，但配置是作者本站的（品牌 / 头像 / 公告 / 菜单）。
-                                    只有作者自己贴这一份。
-    dist/paste/pin/              = 钉版那一套（样式 + 两份页首）：引用不可变 + SRI，
+    dist/author/页首-我的站.html   = 同一套模板，但配置是作者本站的（品牌 / 头像 / 公告 / 菜单）。
+                                    只有作者自己贴这一份，单独放 author/ 不进 paste，免得别人误贴。
+    dist/paste/pin/              = 钉版那一套（样式 + 通用页首）：引用不可变 + SRI，
                                     按 _dev-tools/pin.json 记录重建；--pin <ref> 重新钉一份。
+    dist/author/pin/页首-我的站.html = 钉版的作者自用页首（同上，归到 author/ 下）。
     dist/readable/样式-字段可读版.css = 同内容带注释，只用来读，不往后台贴。
     dist/fallback/样式-内联备份.css   = CDN 全挂或退回内联形态时贴的全量样式（54 KB）。
     页脚、公告两个字段留空即可，不再生成占位文件。
@@ -62,12 +63,15 @@ SNIP = os.path.join(ROOT, 'snippets')
 DEFAULT_OUT = os.path.join(ROOT, 'dist', 'paste')
 
 # 全托管模式的落点（作者 2026-11-18 的要求：paste 目录只放「要粘贴的文件」）：
-#   paste/    样式.min.css、页首.html、页首-我的站.html   ← 打开就知道该贴哪个
+#   paste/    样式.min.css、页首.html            ← 通用版，发给别人就贴这两份
+#   author/   页首-我的站.html（作者自用，带本站品牌/头像/公告/菜单）   ← 不进 paste，防误贴
 #   readable/ 样式-字段可读版.css   ← 带注释，想读懂这个字段在干什么时看（内容与 min 等价）
 #   fallback/ 样式-内联备份.css      ← 应急回滚 / 内联模式要贴的全量样式（54 KB）
+AUTHOR_SUBDIR = 'author'
 HOSTED_LAYOUT = {
     '样式.css': ('readable', '样式-字段可读版.css'),
     '样式-内联备份.css': ('fallback', '样式-内联备份.css'),
+    '页首-我的站.html': (AUTHOR_SUBDIR, '页首-我的站.html'),
 }
 
 # 合并版在博客园文件空间的直链。换账号 / 换文件名时改这一行。
@@ -1348,15 +1352,27 @@ def main():
         print('[%s]' % mode)
         for name, text in files.items():
             if name.startswith('pin/'):
-                out_dir, fname = os.path.join(out, PIN_SUBDIR), name[4:]
+                fname = name[4:]
+                # 作者自用的钉版页首也归到 author/ 下（author/pin/），不进 paste
+                if fname in HOSTED_LAYOUT and HOSTED_LAYOUT[fname][0] == AUTHOR_SUBDIR:
+                    out_dir = os.path.join(os.path.dirname(out), AUTHOR_SUBDIR, PIN_SUBDIR)
+                else:
+                    out_dir = os.path.join(out, PIN_SUBDIR)
             else:
-                # 全托管：只有「现在就要贴」的几份留在 paste，可读版与应急备份挪去同级目录
+                # 全托管：只有「现在就要贴」的几份留在 paste，可读版与应急备份、作者自用版挪去同级目录
                 sub, fname = HOSTED_LAYOUT.get(name, (None, name)) if mode == 'hosted' else (None, name)
                 out_dir = os.path.join(os.path.dirname(out), sub) if sub else out
             path = os.path.join(out_dir, fname)
             if args.check:
                 same = os.path.exists(path) and read(path) == text
-                tag = 'pin/%s' % fname if name.startswith('pin/') else fname
+                if name.startswith('pin/'):
+                    tag = ('author/pin/%s' % fname
+                           if fname in HOSTED_LAYOUT and HOSTED_LAYOUT[fname][0] == AUTHOR_SUBDIR
+                           else 'pin/%s' % fname)
+                else:
+                    tag = ('author/%s' % fname
+                           if mode == 'hosted' and HOSTED_LAYOUT.get(name, (None, ''))[0] == AUTHOR_SUBDIR
+                           else fname)
                 print('  %s %-18s %s' % ('✓' if same else '✗', tag, '一致' if same else '不一致/缺失'))
                 ok = ok and same
             else:
@@ -1374,7 +1390,7 @@ def main():
             print('托管版（发给别人）：CSS 字段贴 paste/样式.min.css，'
                   '页首字段贴 paste/页首.html；页脚与公告留空。')
             print('                   样式和脚本都跟随 @master —— 以后发版两个字段都不用再动。')
-            print('作者自用：页首改贴 paste/页首-我的站.html（带本站品牌/头像/公告），其余同上。')
+            print('作者自用：页首改贴 author/页首-我的站.html（带本站品牌/头像/公告），其余同上。')
             print('镜像 js：%s' % mirror_url(ver))
             print('镜像 css：%s' % css_url())
             print('      ↑ @master 跟随分支：push 就是发布，不需要打 tag（大版本才打）')

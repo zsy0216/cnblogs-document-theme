@@ -25,7 +25,7 @@ const { chromium } = require('playwright-core');
 const ROOT = path.resolve(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
-const FIELD_PRE = read('dist/paste/页首-我的站.html').split('<!-- 4) 样式与脚本')[0];
+const FIELD_PRE = read('dist/author/页首-我的站.html').split('<!-- 4) 样式与脚本')[0];
 /* 通用页首：nav.brand 是注释掉的（留空），正好用来测「回退到 title 推导」这条路径 */
 const FIELD_PRE_GENERIC = read('dist/paste/页首.html').split('<!-- 4) 样式与脚本')[0];
 const CSS = read('css/theme-v7.min.css');

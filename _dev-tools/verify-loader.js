@@ -3,7 +3,7 @@
  *
  * 现在有两份（gen-deploy.py 生成）：
  *   dist/paste/页首.html          通用版（发给别人）：主源 cdn、备源 fastly，两个都是 jsDelivr
- *   dist/paste/页首-我的站.html    作者版：同上（v7.36 起不再用作者的 blog-static）
+ *   dist/author/页首-我的站.html  作者版：同上（v7.36 起不再用作者的 blog-static；单独放 author/）
  *
  * 每条链路都要真跑四种情况：
  *   A 主源正常   → 只发一个脚本请求，主题生效，不写失败记忆
@@ -42,7 +42,9 @@ function swap(head, name, litText, newUrl) {
 }
 
 function makeCase(file, tag) {
-  const head = fs.readFileSync(ROOT + 'dist/paste/' + file, 'utf8');
+  /* 作者版页首单独放 dist/author/，其余在 dist/paste/ */
+  const dir = file === '页首-我的站.html' ? 'dist/author/' : 'dist/paste/';
+  const head = fs.readFileSync(ROOT + dir + file, 'utf8');
   const mirrorLit = lit(head, 'MIRROR');
   const fallbackLit = lit(head, 'FALLBACK');
   if (!mirrorLit || !fallbackLit) {

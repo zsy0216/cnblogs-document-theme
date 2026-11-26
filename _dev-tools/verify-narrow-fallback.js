@@ -24,7 +24,7 @@ const { chromium } = require('playwright-core');
 const ROOT = path.resolve(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
-const FIELD_PRE = read('dist/paste/页首-我的站.html').split('<!-- 4) 样式与脚本')[0];
+const FIELD_PRE = read('dist/author/页首-我的站.html').split('<!-- 4) 样式与脚本')[0];
 const CSS = read('css/theme-v7.min.css');
 const BUNDLE = read('dist/document-theme.js');
 const SRC_CSS = read('css/theme-v7.css');
