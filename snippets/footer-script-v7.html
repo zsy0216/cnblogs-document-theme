@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.52 · 2026-11-26 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.53 · 2026-11-26 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.52 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.53 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -1336,24 +1336,44 @@
     btn.type = 'button';
     btn.id = 'qb-theme-toggle';
     btn.title = '主题色';
-    btn.setAttribute('aria-label', '切换主题色');
-    btn.setAttribute('aria-haspopup', 'true');
+    /* 名称只说「管什么」，状态交给 aria-expanded（v7.53）：
+       叫「切换主题色」会跟旁边的「切换暗色模式」听成一类，而那个是真开关，
+       这个是弹层 —— 读屏念「主题色，按钮，已折叠 / 已展开」才对得上。 */
+    btn.setAttribute('aria-label', '主题色');
+    /* aria-haspopup 一并去掉：它的合法值只有 menu / listbox / tree / grid / dialog，
+       写 true 等于告诉辅助技术「这里会弹出菜单」，跟里面的 radiogroup 打架。
+       「这是个会展开的按钮」由 aria-expanded 表达，够用。 */
     btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-controls', 'qb-theme-pop');
     btn.innerHTML = PALETTE_SVG;
 
     /* 面板里的按钮必须写在 DOM 里而不是每次点开重建：
        重建会让「当前选中」的描边和焦点状态丢一次，看上去像闪了一下 */
     var pop = mk('div', 'qb-theme-pop');
     pop.id = 'qb-theme-pop';
-    pop.setAttribute('role', 'menu');
+    /* 6 个互斥的色值 = 单选组，不是菜单（v7.53）。
+       菜单语义下读屏只念「菜单项」，读者听不出「六个里选了一个」，
+       也没有「选中」这个概念可用。 */
+    pop.setAttribute('role', 'radiogroup');
+    pop.setAttribute('aria-label', '主题色');
+    /* 横排一行的组，方向键以左右为主；写出来读屏才会提示「左右键切换」 */
+    pop.setAttribute('aria-orientation', 'horizontal');
     pop.hidden = true;
+    var pre = themePref();
     THEMES.forEach(function (t) {
       var d = mk('button', 'qb-theme-dot');
       d.type = 'button';
-      d.setAttribute('role', 'menuitemradio');
+      /* role 覆盖掉 button 的隐式角色，读屏念「单选按钮，已选中/未选中」。
+         底层仍是 <button>：点击、空格、回车的原生激活白拿，不用自己接键。 */
+      d.setAttribute('role', 'radio');
       d.setAttribute('data-theme', t.k);
       d.setAttribute('aria-label', t.n);
       d.title = t.n;
+      /* 漫游 tabindex：整组只留一个 Tab 站（选中的那颗）。
+         6 颗各占一个 Tab 站的话，纯键盘读者要按 6 次才能走过去。
+         这里先用 themePref() 定初始位，别等 initTheme 的 markTheme ——
+         中间那段空窗里 6 颗全是 -1，整组会从 Tab 序列里消失。 */
+      d.tabIndex = t.k === pre ? 0 : -1;
       /* 色点用行内变量给，面板里不出现任何硬编码颜色，暗色由 CSS 换 --d2 */
       d.style.setProperty('--d', t.l);
       d.style.setProperty('--d2', t.d);
@@ -1368,11 +1388,18 @@
 
   function markTheme(k) {
     var dots = document.querySelectorAll('.qb-theme-dot');
+    var hit = false;
     for (var i = 0; i < dots.length; i++) {
       var on = dots[i].getAttribute('data-theme') === k;
-      if (on) { dots[i].classList.add('on'); } else { dots[i].classList.remove('on'); }
+      if (on) { dots[i].classList.add('on'); hit = true; } else { dots[i].classList.remove('on'); }
       dots[i].setAttribute('aria-checked', on ? 'true' : 'false');
+      /* 漫游 tabindex 必须跟选中项一起改：留在 Tab 序列里的永远是当前那颗，
+         Tab 进来只落一次，组内移动交给方向键 */
+      dots[i].tabIndex = on ? 0 : -1;
     }
+    /* 兜底：一颗都没命中（存储里是个已下线的色名）时让第一颗接管 Tab，
+       否则整组从 Tab 序列里消失，键盘读者再也进不来 */
+    if (!hit && dots.length) dots[0].tabIndex = 0;
   }
 
   function initTheme() {
@@ -1381,32 +1408,83 @@
     if (!btn || !pop) return;
     markTheme(themePref());
 
-    function close() {
+    function dots() { return pop.querySelectorAll('.qb-theme-dot'); }
+
+    /* 关闭后焦点必须有去处（v7.53）。
+       浮层不是对话框，不锁焦点；但「收起了、焦点却在正文里」会让下一次 Tab
+       从页面开头重新数，读者找不到刚才按的按钮。
+       toBtn：Esc 与「选完」都该回到触发按钮；点空白收起时不动焦点，
+       否则用户点哪儿都被抢回来。 */
+    function close(toBtn) {
       pop.hidden = true;
       btn.setAttribute('aria-expanded', 'false');
+      if (toBtn) btn.focus();
     }
+
+    function focusDot(k) {
+      var all = dots();
+      for (var i = 0; i < all.length; i++) {
+        if (all[i].getAttribute('data-theme') === k) { all[i].focus(); return; }
+      }
+      if (all.length) all[0].focus();
+    }
+
     function open() {
       markTheme(themePref());
       pop.hidden = false;
       btn.setAttribute('aria-expanded', 'true');
+      /* 打开即把焦点放进面板、落在「当前选中」那颗。
+         焦点留在触发按钮上的话，方向键没处可去，读者还得再 Tab 一次 ——
+         而组里只有一个 Tab 站，那一次 Tab 就直接跳到下一个按钮了。 */
+      focusDot(themePref());
+    }
+
+    /* keepOpen：方向键切换时面板不关（照着原生 radio 的行为，焦点和选中一起走）；
+       点色点是「选完了」，收面板并回焦 */
+    function choose(k, keepOpen) {
+      applyTheme(k);
+      try { if (localStorage) localStorage.setItem('qb-theme', k); } catch (err) { /* 忽略 */ }
+      markTheme(k);
+      if (!keepOpen) close(true);
     }
 
     btn.addEventListener('click', function (e) {
       e.preventDefault();
       e.stopPropagation();
-      if (pop.hidden) { open(); } else { close(); }
+      if (pop.hidden) { open(); } else { close(true); }
     });
 
     pop.addEventListener('click', function (e) {
       var d = e.target.closest ? e.target.closest('.qb-theme-dot') : null;
       if (!d) return;
       e.preventDefault();
-      var k = d.getAttribute('data-theme');
-      applyTheme(k);
-      try { if (localStorage) localStorage.setItem('qb-theme', k); } catch (err) { /* 忽略 */ }
-      markTheme(k);
-      close();
-      btn.focus();
+      choose(d.getAttribute('data-theme'), false);
+    });
+
+    /* 组内键盘：方向键移动焦点并当场生效（原生 radio 就是这个行为）。
+       只移焦点不选中会更糟 —— 读屏念的是焦点那颗，页面画的还是旧色，两边对不上。 */
+    pop.addEventListener('keydown', function (e) {
+      if (pop.hidden) return;
+      var all = dots();
+      if (!all.length) return;
+      var cur = Array.prototype.indexOf.call(all, document.activeElement);
+      var next = -1;
+      /* 左右为主方向（横排一组）；上下按原生 radio 的习惯也给上，
+         读者在别处养成的肌肉记忆不该在这里失效。首尾循环，转一圈回到原处。 */
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        next = cur < 0 ? 0 : (cur + 1) % all.length;
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        next = cur < 0 ? all.length - 1 : (cur - 1 + all.length) % all.length;
+      } else if (e.key === 'Home') {
+        next = 0;
+      } else if (e.key === 'End') {
+        next = all.length - 1;
+      } else {
+        return;
+      }
+      e.preventDefault();
+      choose(all[next].getAttribute('data-theme'), true);
+      all[next].focus();
     });
 
     /* 点面板外面收起。用 document 而不是遮罩层：
@@ -1414,12 +1492,25 @@
     document.addEventListener('click', function (e) {
       if (pop.hidden) return;
       if (pop.contains(e.target) || btn.contains(e.target)) return;
-      close();
+      close(false);
     });
+    /* 焦点离开整组就收起：面板开着、焦点却在正文里，这个状态没有任何用处，
+       而下次 Tab 回来时选中的那颗已经不是读者以为的位置了。
+       移到按钮上不算离开（挂在外层 .qb-theme 上，两个都在里面）。 */
+    var wrap = btn.parentNode;
+    if (wrap && wrap.addEventListener) {
+      wrap.addEventListener('focusout', function (e) {
+        if (pop.hidden) return;
+        var to = e.relatedTarget;
+        /* relatedTarget 为 null = 焦点去了不可聚焦处（点空白、切窗口），收掉 */
+        if (to && wrap.contains(to)) return;
+        close(false);
+      });
+    }
+    /* Esc 挂在 document 上而不是面板里：面板刚打开、焦点还在途中时也要能关 */
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape' || pop.hidden) return;
-      close();
-      btn.focus();
+      close(true);
     });
   }
 

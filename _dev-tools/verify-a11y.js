@@ -10,6 +10,8 @@
  *   D 键盘：Tab 可达、空格/回车都能切、键盘焦点有可见焦点环、鼠标点完不留环
  *   E 深链与系统偏好：localStorage=1 首帧即 true；系统暗色跟随；手动选过不被顶掉
  *   F nav.dark:false：按钮被移除且不报错
+ *   G 主题色面板（v7.53）：radiogroup / radio 角色、漫游 tabindex、打开即聚焦选中项、
+ *     方向键（含首尾循环）切换并当场生效、Home/End、Esc 与 Tab 离开收起并回焦
  *
  * 假页用的是「页首字段」的真实前半段（配置 + 首帧暗色 + 静态顶栏 + NAV_FIXUP），
  * CSS/JS 走本地 dist —— 测的就是读者那条链路，不是另写一份理想结构。
@@ -297,6 +299,171 @@ function state(p) {
     await p.click('#qb-theme-toggle');
     await p.waitForTimeout(120);
     expect('其余顶栏交互照常', await p.evaluate(() => !document.getElementById('qb-theme-pop').hidden), true);
+  }
+
+  /* ---------- G. 主题色面板：radiogroup 语义与键盘 ---------- */
+  console.log('\n[G] 主题色面板：单选组语义 + 焦点管理');
+  {
+    const { p, errs } = await open(browser);
+
+    const sem = await p.evaluate(() => {
+      const pop = document.getElementById('qb-theme-pop');
+      const btn = document.getElementById('qb-theme-toggle');
+      const dots = [].slice.call(pop.querySelectorAll('.qb-theme-dot'));
+      const checked = dots.filter((d) => d.getAttribute('aria-checked') === 'true');
+      const zero = dots.filter((d) => d.tabIndex === 0);
+      return {
+        popRole: pop.getAttribute('role'),
+        popLabel: pop.getAttribute('aria-label'),
+        orient: pop.getAttribute('aria-orientation'),
+        roles: dots.map((d) => d.getAttribute('role')).join(','),
+        checkedN: checked.length,
+        checkedKey: checked[0] && checked[0].dataset.theme,
+        zeroN: zero.length,
+        zeroKey: zero[0] && zero[0].dataset.theme,
+        haspopup: btn.getAttribute('aria-haspopup'),
+        expanded: btn.getAttribute('aria-expanded'),
+        controls: btn.getAttribute('aria-controls'),
+        btnLabel: btn.getAttribute('aria-label'),
+        dotTag: dots[0].tagName,
+      };
+    });
+    expect('面板是 radiogroup', sem.popRole, 'radiogroup');
+    expect('组有可读名称', sem.popLabel, '主题色');
+    expect('组是横向', sem.orient, 'horizontal');
+    expect('色点全是 radio', sem.roles, new Array(6).fill('radio').join(','));
+    expect('色点底层仍是 button', sem.dotTag, 'BUTTON');
+    expect('恰好一个 aria-checked=true', sem.checkedN, 1);
+    expect('默认选中紫', sem.checkedKey, 'purple');
+    expect('整组只占一个 Tab 站', sem.zeroN, 1);
+    expect('Tab 位落在选中项上', sem.zeroKey, 'purple');
+    /* 面板已经不是菜单了，aria-haspopup=true（= menu）会误导读屏 */
+    expect('没有 aria-haspopup', sem.haspopup, null);
+    expect('aria-expanded 初值', sem.expanded, 'false');
+    expect('aria-controls 指向面板', sem.controls, 'qb-theme-pop');
+    expect('按钮名称不随状态变', sem.btnLabel, '主题色');
+
+    /* 打开：焦点必须落到当前选中那颗 */
+    await p.click('#qb-theme-toggle');
+    await p.waitForTimeout(120);
+    const opened = await p.evaluate(() => ({
+      hidden: document.getElementById('qb-theme-pop').hidden,
+      expanded: document.getElementById('qb-theme-toggle').getAttribute('aria-expanded'),
+      key: document.activeElement.dataset ? document.activeElement.dataset.theme : null,
+    }));
+    expect('点按钮展开', opened.hidden, false);
+    expect('aria-expanded 同步为 true', opened.expanded, 'true');
+    expect('焦点落在选中色点', opened.key, 'purple');
+
+    /* 角色查询：AT 走的就是这条路径（收起时 display:none 不在无障碍树里，所以要打开后查） */
+    expect('无障碍树里 6 个 radio', await p.getByRole('radio').count(), 6);
+    expect('「紫（默认）」是已选中的那个',
+      await p.getByRole('radio', { name: '紫（默认）', checked: true }).count(), 1);
+    expect('组本身可被按角色找到',
+      await p.getByRole('radiogroup', { name: '主题色' }).count(), 1);
+
+    /* 方向键：焦点与选中一起走，面板不关 */
+    await p.keyboard.press('ArrowRight');
+    await p.waitForTimeout(120);
+    const right = await p.evaluate(() => ({
+      key: document.activeElement.dataset.theme,
+      checked: document.querySelector('.qb-theme-dot[aria-checked="true"]').dataset.theme,
+      accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
+      ls: localStorage.getItem('qb-theme'),
+      hidden: document.getElementById('qb-theme-pop').hidden,
+      zero: document.querySelectorAll('.qb-theme-dot[tabindex="0"]').length,
+      zeroKey: document.querySelector('.qb-theme-dot[tabindex="0"]').dataset.theme,
+    }));
+    expect('→ 焦点到蓝', right.key, 'blue');
+    expect('→ 选中跟着走', right.checked, 'blue');
+    expect('→ 配色当场生效', right.accent, '#3b82f6');
+    expect('→ 写入 localStorage', right.ls, 'blue');
+    expect('方向键不关面板', right.hidden, false);
+    expect('Tab 位跟着移动到蓝', right.zero + ':' + right.zeroKey, '1:blue');
+
+    /* 首尾循环：末项 → 第一项 → 末项（方向键在组内转圈，不跳出去） */
+    await p.keyboard.press('End');
+    await p.waitForTimeout(80);
+    expect('End 到末项', await p.evaluate(() => document.activeElement.dataset.theme), 'rose');
+    await p.keyboard.press('ArrowRight');
+    await p.waitForTimeout(100);
+    expect('末位 → 绕回第一项', await p.evaluate(() => document.activeElement.dataset.theme), 'purple');
+    await p.keyboard.press('ArrowLeft');
+    await p.waitForTimeout(100);
+    const wrap = await p.evaluate(() => ({
+      key: document.activeElement.dataset.theme,
+      checked: document.querySelector('.qb-theme-dot[aria-checked="true"]').dataset.theme,
+    }));
+    expect('首位 ← 绕回末项', wrap.key, 'rose');
+    expect('绕回时选中同步', wrap.checked, 'rose');
+
+    /* Home / End */
+    await p.keyboard.press('Home');
+    await p.waitForTimeout(80);
+    expect('Home 到第一项', await p.evaluate(() => document.activeElement.dataset.theme), 'purple');
+
+    /* Esc：收起 + 焦点回到触发按钮 */
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(100);
+    const esc = await p.evaluate(() => ({
+      hidden: document.getElementById('qb-theme-pop').hidden,
+      expanded: document.getElementById('qb-theme-toggle').getAttribute('aria-expanded'),
+      active: document.activeElement.id,
+    }));
+    expect('Esc 收起面板', esc.hidden, true);
+    expect('Esc 后 aria-expanded', esc.expanded, 'false');
+    expect('Esc 后焦点回到触发按钮', esc.active, 'qb-theme-toggle');
+
+    /* 纯键盘选色：回车打开 → 焦点在选中项 → 方向键 → 回车确认 → 收起并回焦 */
+    await p.keyboard.press('Enter');
+    await p.waitForTimeout(120);
+    expect('回车展开', await p.evaluate(() => !document.getElementById('qb-theme-pop').hidden), true);
+    await p.keyboard.press('ArrowRight');       /* 紫 → 蓝 */
+    await p.keyboard.press('Enter');            /* 确认 */
+    await p.waitForTimeout(120);
+    const kbd = await p.evaluate(() => ({
+      hidden: document.getElementById('qb-theme-pop').hidden,
+      active: document.activeElement.id,
+      accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
+      checked: document.querySelector('.qb-theme-dot[aria-checked="true"]').dataset.theme,
+      focusVisible: document.getElementById('qb-theme-toggle').matches(':focus-visible'),
+    }));
+    expect('回车确认后收起', kbd.hidden, true);
+    expect('回车确认后回焦', kbd.active, 'qb-theme-toggle');
+    expect('选中项即回车前那颗', kbd.checked, 'blue');
+    expect('配色随键盘选择生效', kbd.accent, '#3b82f6');
+    expect('回焦的按钮是键盘态（有焦点环）', kbd.focusVisible, true);
+
+    /* Tab 离开面板：收起，焦点不被抢回 */
+    await p.click('#qb-theme-toggle');
+    await p.waitForTimeout(100);
+    await p.keyboard.press('Tab');
+    await p.waitForTimeout(120);
+    const tabOut = await p.evaluate(() => ({
+      hidden: document.getElementById('qb-theme-pop').hidden,
+      active: document.activeElement.id,
+      expanded: document.getElementById('qb-theme-toggle').getAttribute('aria-expanded'),
+    }));
+    expect('Tab 离开即收起', tabOut.hidden, true);
+    expect('Tab 后焦点留在下一个按钮', tabOut.active, 'qb-dark-toggle');
+    expect('Tab 收起后 aria-expanded', tabOut.expanded, 'false');
+
+    /* 鼠标点色点：照旧收起 + 回焦 */
+    await p.click('#qb-theme-toggle');
+    await p.click('.qb-theme-dot[data-theme="teal"]');
+    await p.waitForTimeout(120);
+    const mouse = await p.evaluate(() => ({
+      hidden: document.getElementById('qb-theme-pop').hidden,
+      active: document.activeElement.id,
+      checked: document.querySelector('.qb-theme-dot[aria-checked="true"]').dataset.theme,
+      accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
+    }));
+    expect('点色点收起', mouse.hidden, true);
+    expect('点色点回焦', mouse.active, 'qb-theme-toggle');
+    expect('点色点选中态', mouse.checked, 'teal');
+    expect('点色点生效', mouse.accent, '#0d9488');
+    expect('无脚本异常', errs.join('|'), '');
+    await p.context().close();
   }
 
   await browser.close();

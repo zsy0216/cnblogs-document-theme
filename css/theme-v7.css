@@ -1,6 +1,6 @@
 /* ============================================================
-   流苏主题 v7.52 · 2026-11-26
-   最近：暗色开关改为 button + aria-pressed，补焦点环（键盘可达）
+   流苏主题 v7.53 · 2026-11-26
+   最近：主题色面板改为 radiogroup + radio，补方向键与焦点管理
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
    ------------------------------------------------------------
@@ -258,8 +258,11 @@ body.qb-dark .qb-dark-btn { color: var(--accent-deep); }
 body.qb-dark #qb-dark-toggle:hover,
 body.qb-dark .qb-dark-btn:hover { background: var(--accent-soft); }
 
-/* 主题色按钮 + 取色面板（v7.20）
-   命名一律带 qb-theme 前缀：状态类叫 qb-dark，按钮若同名会被那条 36px 规则压扁。 */
+/* 主题色按钮 + 取色面板（v7.20 / 语义重做 v7.53）
+   命名一律带 qb-theme 前缀：状态类叫 qb-dark，按钮若同名会被那条 36px 规则压扁。
+   面板本身是 role="radiogroup"，色点是 role="radio"（脚本里写），
+   这里只管外观 —— 角色变化不影响任何一条规则，选中态仍由 .on 驱动，
+   而 .on 与 aria-checked 由同一个 markTheme() 一起写，不会分叉。 */
 .qb-actions {
     display: flex;
     align-items: center;
@@ -319,7 +322,11 @@ body.qb-dark .qb-theme-dot {
 body.qb-dark .qb-theme-dot.on {
     box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--d2);
 }
-.qb-theme-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* 焦点环不能用 --accent：色点本身就是强调色，同色环贴着选中环只会连成一根
+   看不出边界的粗环（实测焦点态与选中态区分不出来）。改用正文字色 --ink ——
+   它跟每一颗色点都有足够反差，且明暗两套各自成立。
+   offset 4px 正好接在选中双环外面，留出的 1px 卡片底色当分隔。 */
+.qb-theme-dot:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
 .qb-nav {
     position: sticky;
     top: 0;

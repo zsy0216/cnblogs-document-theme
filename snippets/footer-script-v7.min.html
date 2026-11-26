@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.52 · 2026-11-26 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.53 · 2026-11-26 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -889,21 +889,25 @@ var btn = mk('button', 'qb-theme-btn');
 btn.type = 'button';
 btn.id = 'qb-theme-toggle';
 btn.title = '主题色';
-btn.setAttribute('aria-label', '切换主题色');
-btn.setAttribute('aria-haspopup', 'true');
+btn.setAttribute('aria-label', '主题色');
 btn.setAttribute('aria-expanded', 'false');
+btn.setAttribute('aria-controls', 'qb-theme-pop');
 btn.innerHTML = PALETTE_SVG;
 var pop = mk('div', 'qb-theme-pop');
 pop.id = 'qb-theme-pop';
-pop.setAttribute('role', 'menu');
+pop.setAttribute('role', 'radiogroup');
+pop.setAttribute('aria-label', '主题色');
+pop.setAttribute('aria-orientation', 'horizontal');
 pop.hidden = true;
+var pre = themePref();
 THEMES.forEach(function (t) {
 var d = mk('button', 'qb-theme-dot');
 d.type = 'button';
-d.setAttribute('role', 'menuitemradio');
+d.setAttribute('role', 'radio');
 d.setAttribute('data-theme', t.k);
 d.setAttribute('aria-label', t.n);
 d.title = t.n;
+d.tabIndex = t.k === pre ? 0 : -1;
 d.style.setProperty('--d', t.l);
 d.style.setProperty('--d2', t.d);
 pop.appendChild(d);
@@ -915,51 +919,94 @@ return wrap;
 }
 function markTheme(k) {
 var dots = document.querySelectorAll('.qb-theme-dot');
+var hit = false;
 for (var i = 0; i < dots.length; i++) {
 var on = dots[i].getAttribute('data-theme') === k;
-if (on) { dots[i].classList.add('on'); } else { dots[i].classList.remove('on'); }
+if (on) { dots[i].classList.add('on'); hit = true; } else { dots[i].classList.remove('on'); }
 dots[i].setAttribute('aria-checked', on ? 'true' : 'false');
+dots[i].tabIndex = on ? 0 : -1;
 }
+if (!hit && dots.length) dots[0].tabIndex = 0;
 }
 function initTheme() {
 var btn = document.getElementById('qb-theme-toggle');
 var pop = document.getElementById('qb-theme-pop');
 if (!btn || !pop) return;
 markTheme(themePref());
-function close() {
+function dots() { return pop.querySelectorAll('.qb-theme-dot'); }
+function close(toBtn) {
 pop.hidden = true;
 btn.setAttribute('aria-expanded', 'false');
+if (toBtn) btn.focus();
+}
+function focusDot(k) {
+var all = dots();
+for (var i = 0; i < all.length; i++) {
+if (all[i].getAttribute('data-theme') === k) { all[i].focus(); return; }
+}
+if (all.length) all[0].focus();
 }
 function open() {
 markTheme(themePref());
 pop.hidden = false;
 btn.setAttribute('aria-expanded', 'true');
+focusDot(themePref());
+}
+function choose(k, keepOpen) {
+applyTheme(k);
+try { if (localStorage) localStorage.setItem('qb-theme', k); } catch (err) { }
+markTheme(k);
+if (!keepOpen) close(true);
 }
 btn.addEventListener('click', function (e) {
 e.preventDefault();
 e.stopPropagation();
-if (pop.hidden) { open(); } else { close(); }
+if (pop.hidden) { open(); } else { close(true); }
 });
 pop.addEventListener('click', function (e) {
 var d = e.target.closest ? e.target.closest('.qb-theme-dot') : null;
 if (!d) return;
 e.preventDefault();
-var k = d.getAttribute('data-theme');
-applyTheme(k);
-try { if (localStorage) localStorage.setItem('qb-theme', k); } catch (err) { }
-markTheme(k);
-close();
-btn.focus();
+choose(d.getAttribute('data-theme'), false);
+});
+pop.addEventListener('keydown', function (e) {
+if (pop.hidden) return;
+var all = dots();
+if (!all.length) return;
+var cur = Array.prototype.indexOf.call(all, document.activeElement);
+var next = -1;
+if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+next = cur < 0 ? 0 : (cur + 1) % all.length;
+} else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+next = cur < 0 ? all.length - 1 : (cur - 1 + all.length) % all.length;
+} else if (e.key === 'Home') {
+next = 0;
+} else if (e.key === 'End') {
+next = all.length - 1;
+} else {
+return;
+}
+e.preventDefault();
+choose(all[next].getAttribute('data-theme'), true);
+all[next].focus();
 });
 document.addEventListener('click', function (e) {
 if (pop.hidden) return;
 if (pop.contains(e.target) || btn.contains(e.target)) return;
-close();
+close(false);
 });
+var wrap = btn.parentNode;
+if (wrap && wrap.addEventListener) {
+wrap.addEventListener('focusout', function (e) {
+if (pop.hidden) return;
+var to = e.relatedTarget;
+if (to && wrap.contains(to)) return;
+close(false);
+});
+}
 document.addEventListener('keydown', function (e) {
 if (e.key !== 'Escape' || pop.hidden) return;
-close();
-btn.focus();
+close(true);
 });
 }
 var CJK_RE = /[\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef]/g;
