@@ -31,14 +31,23 @@ const AFTER = path.join(ROOT, 'css', 'theme-v7.css');
 const argv = process.argv.slice(2);
 const bi = argv.indexOf('--before');
 const BEFORE = bi >= 0 ? argv[bi + 1] : path.join(CACHE, 'theme-before.css');
+/* 颜色单独判：去 !important 的验收看的是「布局与命中的规则有没有变」，
+   而配色会被有意改动（v7.51 就把 --meta/--num 调深了）。
+   默认颜色差异只列出、不判失败；要严格比颜色加 --strict-color。 */
+const STRICT_COLOR = argv.includes('--strict-color');
 
+const COLOR_PROPS = ['color', 'background-color', 'border-top-color', 'border-bottom-color'];
+/* 这三类只影响观感、不移动盒子的（fixture 里 @rect 完全没变，实测）：
+   有意改配色/字重/透明度是常事，默认逐条列出而不判死。
+   要严格比，加 --strict-color。 */
+const VISUAL_PROPS = COLOR_PROPS.concat(['font-weight', 'opacity']);
 const PROPS = [
   'display', 'position', 'float', 'width', 'height',
   'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
   'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
-  'color', 'background-color', 'font-size', 'font-weight', 'line-height',
+  ...COLOR_PROPS, 'font-size', 'font-weight', 'line-height',
   'border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width',
-  'border-top-style', 'border-bottom-style', 'border-top-color', 'border-bottom-color',
+  'border-top-style', 'border-bottom-style',
   'border-radius', 'box-shadow', 'text-decoration-line', 'opacity', 'visibility',
   'top', 'left', 'z-index', 'max-height', 'overflow-x', 'overflow-y',
 ];
@@ -103,10 +112,16 @@ function ensure() {
     console.log('· 首次运行，抓一页真实文章页作 DOM 基准 …');
     execSync('curl -s -A "Mozilla/5.0" "https://www.cnblogs.com/zhangshuaiyin/p/23587183" -o "' + SNAP + '"');
   }
-  if (!fs.existsSync(BEFORE)) {
+  /* 基准要跟 HEAD 走：只在文件不存在时写一次的话，提交之后仍拿上一版比，
+     每次都是「有差异」，门禁形同虚设。用 sha 记一下，HEAD 变了就刷新。 */
+  const sha = execSync('git rev-parse HEAD', { cwd: ROOT }).toString().trim();
+  const stamp = BEFORE + '.sha';
+  const cached = fs.existsSync(stamp) ? fs.readFileSync(stamp, 'utf8').trim() : '';
+  if (!fs.existsSync(BEFORE) || cached !== sha) {
     console.log('· 取 git HEAD 的 CSS 作为改动前基准 …');
     const head = execSync('git show HEAD:css/theme-v7.css', { cwd: ROOT, maxBuffer: 8 << 20 }).toString();
     fs.writeFileSync(BEFORE, head);
+    fs.writeFileSync(stamp, sha);
   }
 }
 
@@ -166,17 +181,20 @@ async function snap(browser, html, cssList, dark) {
 }
 
 function diff(a, b) {
-  const bad = [];
+  const layout = [];
+  const color = [];
   const n = Math.min(a.length, b.length);
   for (let i = 0; i < n; i++) {
     const x = a[i], y = b[i];
-    if (x.key !== y.key) { bad.push('元素序列错位：' + x.key + ' vs ' + y.key); break; }
+    if (x.key !== y.key) { layout.push('元素序列错位：' + x.key + ' vs ' + y.key); break; }
     for (const p of PROPS.concat(['@rect'])) {
-      if (x.s[p] !== y.s[p]) bad.push(x.key + ' 的 ' + p + '：' + x.s[p] + ' → ' + y.s[p]);
+      if (x.s[p] === y.s[p]) continue;
+      const line = x.key + ' 的 ' + p + '：' + x.s[p] + ' → ' + y.s[p];
+      (VISUAL_PROPS.includes(p) ? color : layout).push(line);
     }
   }
-  if (a.length !== b.length) bad.push('元素数量 ' + a.length + ' → ' + b.length);
-  return bad;
+  if (a.length !== b.length) layout.push('元素数量 ' + a.length + ' → ' + b.length);
+  return { layout, color };
 }
 
 (async () => {
@@ -190,17 +208,23 @@ function diff(a, b) {
     const B = await snap(browser, html, [VENDOR, AFTER], dark);
     const d = diff(A, B);
     const tag = dark ? '[暗色]' : '[亮色]';
-    if (d.length) {
-      bad += d.length;
-      console.log('✗ ' + tag + ' ' + d.length + ' 处差异（前 12 条）：');
-      d.slice(0, 12).forEach((x) => console.log('   ' + x));
+    if (d.layout.length) {
+      bad += d.layout.length;
+      console.log('✗ ' + tag + ' ' + d.layout.length + ' 处布局差异（前 12 条）：');
+      d.layout.slice(0, 12).forEach((x) => console.log('   ' + x));
     } else {
-      console.log('✓ ' + tag + ' ' + A.length + ' 个元素 × ' + (PROPS.length + 1)
-        + ' 项计算样式完全一致');
+      console.log('✓ ' + tag + ' ' + A.length + ' 个元素 × ' + (PROPS.length + 1 - VISUAL_PROPS.length)
+        + ' 项布局/几何计算样式完全一致');
+    }
+    if (d.color.length) {
+      if (STRICT_COLOR) bad += d.color.length;
+      console.log((STRICT_COLOR ? '✗ ' : '· ') + tag + ' ' + d.color.length + ' 处观感差异'
+        + (STRICT_COLOR ? '（--strict-color）' : '（颜色/字重/透明度，有意改动属正常，逐条列出）'));
+      d.color.slice(0, 6).forEach((x) => console.log('   ' + x));
     }
   }
 
   await browser.close();
-  console.log(bad ? '\n✗ 对拍不通过：去 !important 改变了渲染' : '\n✓ 去 !important 未改变任何计算样式');
+  console.log(bad ? '\n✗ 对拍不通过：布局/几何被改变了' : '\n✓ 布局与几何未变（颜色差异见上表）');
   process.exit(bad ? 1 : 0);
 })();

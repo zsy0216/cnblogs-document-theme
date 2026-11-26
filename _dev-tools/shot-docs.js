@@ -50,6 +50,15 @@ async function ready(page) {
   } catch (e) {
     console.warn('  ! 未等到 qb-ready，按当前状态截图');
   }
+  /* 线上「页面定制 CSS」字段通常落后于仓库，而 CSS 属性是合并的：
+     字段里有、新表里没写的属性（比如旧的 opacity:.85）会继续生效，
+     截出来的就不是当前工作区的样子。整表摘掉再注入本地产物。 */
+  await page.evaluate(() => {
+    document.querySelectorAll('style').forEach((s) => {
+      const t = s.textContent || '';
+      if (t.includes('--meta:')) s.remove();
+    });
+  });
   await page.addStyleTag({ path: CSS });
   // 右栏卡片是 XHR 异步填的，再给一点稳定时间
   await page.waitForTimeout(900);

@@ -1,6 +1,6 @@
 /* ============================================================
-   流苏主题 v7.50 · 2026-11-26
-   最近：CSS !important 分四类打标：自建节点清零、构建期预算拦截（v7.50）
+   流苏主题 v7.51 · 2026-11-26
+   最近：小字对比度达标：--meta/--num 提到 AA 以上，层级改由字重承担（v7.51）
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
    ------------------------------------------------------------
@@ -111,14 +111,29 @@
     ::view-transition-new(*) { animation-duration: 0s !important; }
 }
 
-/* ---------- 0. 设计变量 ---------- */
+/* ---------- 0. 设计变量 ----------
+   三级文字色要满足 WCAG AA（小字 4.5:1）。这两个值不是凭手感定的，
+   是拿最暗的两块衬底算出来的：页面底 --bg #f4f5f7、卡片底 --card #ffffff。
+
+     旧 --meta #9aa5b1  → 页面底 2.29、卡片底 2.50   ✗ 11.5–12.5px 的日期/篇数全部不达标
+     旧 --num  #c3c9d2  → 页面底 1.53、卡片底 1.67   ✗ 目录编号、分类序号、归档日期更淡
+     新 --meta #5f6b7a  → 页面底 4.97、卡片底 5.43   ✓
+     新 --num  #66717f  → 页面底 4.55、卡片底 4.96   ✓
+
+   为什么 --num 没按「再浅一档」给到 #8a95a5：那个值在页面底只有 2.78，
+   仍然过不了 AA。它标的是 11–12.5px 的编号与归档日期，不是装饰图形，
+   同样要 4.5:1 —— 留在这个亮度带里，两个色最多只能差 0.4 个对比度点。
+
+   所以层级不再靠「谁更浅」区分，改靠字重：编号列 600、计数徽标 500、
+   正文一级条目 500、日期与说明 400。要再调深浅之前，先跑
+   `node _dev-tools/verify-contrast.js` —— 它会逐元素算实际对比度。 */
 :root {
     --bg:            #f4f5f7;
     --card:          #ffffff;
     --line:          #ecedf0;
     --ink:           #1f2329;
     --body:          #3f4753;
-    --meta:          #9aa5b1;
+    --meta:          #5f6b7a;   /* 4.97 / 5.43 —— 日期、篇数、说明文字 */
     --accent:        #d05ce8;
     --accent-soft:   rgba(208, 92, 232, .10);
     --accent-deep:   #b843d0;
@@ -134,7 +149,7 @@
     --pre-line:      #30363d;
     --pre-num:       #7d8590;   /* 代码行号 / 工具条文字；比 GitHub 的 #6e7681 提一档，空行行号也看得清 */
     --pre-hover:     #1c2129;   /* 行 hover，= pre-bg 叠 10% 的 #6e7681 */
-    --num:           #c3c9d2;
+    --num:           #66717f;   /* 4.55 / 4.96 —— 目录编号、分类序号、归档日期 */
 }
 
 /* 暗色模式（GitHub Dark 配色；class 同时挂在 html 与 body 上，避免 html 底仍为浅色） */
@@ -145,7 +160,7 @@ body.qb-dark {
     --line:          #30363d;
     --ink:           #e6edf3;
     --body:          #c9d1d9;
-    --meta:          #8b949e;
+    --meta:          #8b949e;   /* 5.62 于卡片底 #161b22 —— 暗色这档本来达标，未动 */
     --accent:        #58a6ff;
     --accent-soft:   rgba(56, 139, 253, .15);
     --accent-deep:   #79c0ff;
@@ -156,7 +171,7 @@ body.qb-dark {
     --pre-bg:        #161b22;
     --pre-ink:       #e6edf3;
     --pre-line:      #30363d;
-    --num:           #6e7681;
+    --num:           #6e7681;   /* 3.77 于卡片底 —— 仍低于 AA，见 docs/维护-样式与配色.md；本轮按作者要求不动 */
     color-scheme:    dark;
 }
 
@@ -702,9 +717,10 @@ html.qb-arc-page #mainContent .entrylist {
 .qb-panel-hd .qb-count {
     flex: 0 0 auto;
     font-size: 11.5px;
-    font-weight: 400;
+    font-weight: 500;   /* 层级靠字重：数字比说明文字重半档，不再靠更浅的灰 */
     color: var(--meta);
     letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
 }
 
 /* 目录/列表本体：编号 + 层级缩进 */
@@ -758,7 +774,8 @@ html.qb-arc-page #mainContent .entrylist {
 .qb-toc-list .qb-lv4 a::before { left: 22px; width: 24px; font-size: 11px; color: var(--num); }
 
 /* 一级条目（列表页文章 / H1、H2）：层级基线 */
-.qb-toc-list .qb-lv2 a { padding-left: 32px; }
+/* 一级条目加半档字重：三级/四级已经靠缩进区分，颜色不再承担层级差 */
+.qb-toc-list .qb-lv2 a { padding-left: 32px; font-weight: 500; }
 
 /* 标题自带编号（一、 / 1. / （二） / 第三章）时，脚本会加 .qb-nonum：
    不叠加目录序号，缩进退回到与「编号列」等宽的起点，跟有编号的项视觉对齐 */
@@ -895,6 +912,7 @@ html.qb-arc-page #mainContent .entrylist {
 #blog-sidecolumn ul li a .small {
     color: var(--meta) !important;
     font-size: 11.5px;
+    font-weight: 500;
 }
 
 /* 左栏搜索框 */
@@ -1169,6 +1187,7 @@ html.qb-arc-page #mainContent .entrylist {
 }
 .qb-arc-mcount {
     font-size: 11.5px;
+    font-weight: 500;
     color: var(--meta);
     background: var(--bg);
     border: 1px solid var(--line);
@@ -1207,6 +1226,7 @@ html.qb-arc-page #mainContent .entrylist {
     flex: 0 0 86px;
     width: 86px;
     font-size: 11.5px;
+    font-weight: 500;   /* 日期抬高半档字重，弥补它跟正文色的对比差 */
     color: var(--num);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -1225,13 +1245,15 @@ html.qb-arc-page #mainContent .entrylist {
 .qb-arc-r {
     flex: 0 0 auto;
     font-size: 11px;
+    font-weight: 500;
     color: var(--meta);
     font-variant-numeric: tabular-nums;
 }
 .qb-arc-r::after {
     content: " 阅";
     font-size: 10px;
-    opacity: .75;
+    /* 以前靠 opacity:.75 压淡，实际只剩 3.05:1；单位字不再做半透明，
+       安静感交给字号（10px）与字重（400） */
 }
 
 /* 抓取失败/无文章时的占位行：给一个「打开该月」入口，不留空白 */
@@ -1314,6 +1336,7 @@ html.qb-arc-page #mainContent .entrylist {
 .qb-arc-idx-m i {
     font-style: normal;
     font-size: 10.5px;
+    font-weight: 500;
     color: var(--meta);
     font-variant-numeric: tabular-nums;
 }
@@ -1489,6 +1512,7 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     flex: 0 0 auto;
     color: var(--meta) !important;
     font-size: 11.5px;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
 }
 /*! imp:vendor | #taglist 里的链接园方统一写过颜色，整块要改成本文色 */
@@ -1531,6 +1555,7 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
 .category-list-item .small {
     color: var(--meta) !important;
     font-size: 11.5px;
+    font-weight: 500;
     float: right;
 }
 
@@ -2310,10 +2335,10 @@ body.qb-dark #cnblogs_post_body mark { background: rgba(187, 128, 9, .40); color
     margin-top: 6px;
     font-size: 12px;
     line-height: 1.9;
-    opacity: .85;
-    transition: opacity .15s;
+    /* 原来整行 opacity:.85，等效 #757f8d，只有 3.68:1。淡色已经由 --meta
+       自己承担，这里不再叠透明度，否则前面抬的对比度又被自己吃掉 */
+    transition: color .15s;
 }
-#footer .qb-credit:hover { opacity: 1; }
 #footer .qb-credit a {
     color: var(--meta);
     text-decoration: none;
@@ -2723,6 +2748,7 @@ body.qb-dark #cnblogs_post_body img:hover {
     border-radius: 10px;
     background: var(--bg);
     font-size: 11.5px;
+    font-weight: 500;
     color: var(--meta);
 }
 .qb-mtoc-x {

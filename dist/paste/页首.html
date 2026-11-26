@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.50 · 页首 HTML（全托管 · 通用版）
+<!-- 流苏主题 v7.51 · 页首 HTML（全托管 · 通用版）
      贴到「页首 HTML 代码」字段即可：样式和脚本都从 GitHub 仓库（jsDelivr，跟随 master）加载，不需要上传任何文件。
      配置留空就用你自己的博客信息；以后升级不用再动任何字段 —— 自动跟随作者最新版。 -->
 
@@ -174,7 +174,7 @@ window.LS_CONFIG = {
      为什么不用「到小时」的时间戳（v7.39~v7.42 的做法）：jsDelivr 对同一 URL 给浏览器
      7 天缓存，按小时换键等于每小时把这 7 天作废一次。实测 CSS 56890 B、JS 128519 B
      （压缩后约 41 KB），回访读者每过一个钟点就要重下一遍，弱网最吃亏。
-     现在按内容版本换：?v=7.50，只在发版时变。读者靠下面那次 ~0.3 KB 的版本探测
+     现在按内容版本换：?v=7.51，只在发版时变。读者靠下面那次 ~0.3 KB 的版本探测
      （dist/v.json）换代；探测到新版本只记下来，下一次进站（新开标签页 / 重开浏览器）
      才换键 —— 一次阅读里不会出现「新样式配旧脚本」。发版后最迟 1 小时 + 下一次进站
      生效；急着看就 Ctrl+F5（键只是缓存身份，字节永远是 @master 的最新版）。
@@ -195,7 +195,7 @@ window.LS_CONFIG = {
   var VJSON = 'https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@master/dist/v.json';
   /* 装这段时的版本，只给「从来没有记录过版本」的那一次访问用（第一次进站）。
      之后都以探测到的版本为准，所以这个值过期不影响正确性。 */
-  var BOOT = '7.50';
+  var BOOT = '7.51';
   var K_VER = 'qb-asset-ver', K_SESS = 'qb-sess', K_CHK = 'qb-asset-chk';
   var KEY = 'qb-src-fail', TTL = 3600000, CHK_TTL = 3600000;
   var head = document.head || document.documentElement;
