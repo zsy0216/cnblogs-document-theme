@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.47 · 2026-11-26 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.48 · 2026-11-26 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.47 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.48 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -205,6 +205,75 @@
     panel.appendChild(hd);
     return panel;
   }
+
+  /* ============ 0a. 统一滚动调度器（v7.48） ============
+     目录高亮（桌面左栏 + 手机抽屉）、续读记忆、回到顶部进度环、归档补漏，
+     原先各挂一条 window scroll 监听、各带一个 rAF 去重标志：同一次滚动要跑
+     4 个监听回调 + 4 次 rAF 调度，每个回调还各自读 pageYOffset 与 scrollHeight
+     （后者会强制布局，一帧内读 4 次就是 4 次布局）。合并成一条：
+       · 一条 passive scroll 监听、一次 rAF 排队、帧内按注册顺序跑所有回调；
+       · 回调拿到同一份视口快照 { y, vh, max, p }，滚动指标一帧只读一次；
+       · 单个回调抛错只记进 __QB_ERR__，不影响其它回调 —— 否则目录高亮一崩，
+         回到顶部也跟着不动；
+       · 一条监听都不注册就不挂（没目录、归档关掉时不留常驻空转）。
+     约定：需要低频执行的动作（续读保存）在回调里自己节流 —— 调度器只保证
+     「一帧一次」，不代表每帧都要落盘。
+     幂等：页首与页脚两份脚本都贴过时，第二份复用同一个队列，不叠监听。 */
+  var onScroll = (function () {
+    var old = window.__QB_SCROLL__;
+    if (old && old.add) return old.add;
+
+    var fns = [], names = [], queued = false, bound = false;
+
+    /* 滚动指标只在这一处读：scrollHeight 会强制布局，一帧读一次就够 */
+    function snap() {
+      var y = window.pageYOffset;
+      var vh = window.innerHeight;
+      var max = Math.max(0, document.documentElement.scrollHeight - vh);
+      return {
+        y: y,
+        vh: vh,
+        max: max,
+        p: max > 0 ? Math.min(1, Math.max(0, y / max)) : 0
+      };
+    }
+
+    function flush() {
+      queued = false;
+      var s = snap();
+      for (var i = 0; i < fns.length; i++) {
+        try {
+          fns[i](s);
+        } catch (e) {
+          pr(names[i], e);
+        }
+      }
+    }
+
+    function pr(name, e) {
+      var q = window.__QB_ERR__ || (window.__QB_ERR__ = []);
+      if (q.indexOf(name) < 0) q.push(name);
+      try { console.warn('[qb] 滚动回调 ' + name + ' 失败（已跳过）', e); } catch (_) {}
+    }
+
+    function add(fn, name) {
+      if (typeof fn !== 'function' || fns.indexOf(fn) > -1) return;
+      fns.push(fn);
+      names.push(name || ('scroll#' + fns.length));
+      if (bound) return;
+      bound = true;
+      window.addEventListener('scroll', function () {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(flush);
+      }, { passive: true });
+    }
+
+    window.__QB_SCROLL__ = { add: add, snap: snap, list: fns, names: names };
+    return add;
+  })();
+  /* 首帧自调用（paint() 之类）没有快照可传，用同一份口径现取 */
+  var scrollSnap = window.__QB_SCROLL__.snap;
 
   /* ============ 0b. 顶栏导航：按 CFG.nav 渲染，页首 HTML 不再含任何菜单结构 ============
      以前顶栏是 3.6KB 静态 HTML，粘在「页首 HTML 代码」里，改一个菜单要回后台整段重贴。
@@ -412,10 +481,8 @@
     var byId = {};
     links.forEach(function (a) { byId[a.getAttribute('data-t')] = a; });
     var box = left;
-    var lock = false;
 
     function spy() {
-      lock = false;
       var line = 120, cur = links[0];
       heads.forEach(function (h) {
         if (line >= h.getBoundingClientRect().top) cur = byId[h.id];
@@ -431,11 +498,7 @@
         box.scrollTo({ top: cur.offsetTop - box.clientHeight / 2, behavior: 'smooth' });
       }
     }
-    window.addEventListener('scroll', function () {
-      if (lock) return;
-      lock = true;
-      requestAnimationFrame(spy);
-    }, { passive: true });
+    onScroll(spy, 'toc');
     spy();
     return true;
   }
@@ -1958,13 +2021,12 @@
 
     /* 高亮自己算：左栏那套 spy 绑在 #qb-left 的滚动容器上，手机上左栏不显示，
        它照样在跑，但用户看不到。抽屉里的这一份只认标题位置。 */
-    var lock = false, heads = [];
+    var heads = [];
     links.forEach(function (a) {
       var h = document.getElementById(a.getAttribute('data-t'));
       if (h) heads.push({ h: h, a: a });
     });
     function spy() {
-      lock = false;
       if (!heads.length) return;
       var line = 110, cur = heads[0].a;
       heads.forEach(function (it) {
@@ -1982,11 +2044,7 @@
         list.scrollTop = Math.max(0, cur.offsetTop - list.clientHeight / 2);
       }
     }
-    window.addEventListener('scroll', function () {
-      if (lock) return;
-      lock = true;
-      requestAnimationFrame(spy);
-    }, { passive: true });
+    onScroll(spy, 'toc-drawer');
   }
 
   /* ============ 7.3 移动端导航抽屉（v7.24） ============
@@ -2140,6 +2198,26 @@
 
   function initResume() {
     if (!document.getElementById('cnblogs_post_body')) return;
+
+    /* 保存与恢复是两件事，门槛也不同：
+         · 保存只看「这一页够不够长」，跟有没有上次记录无关；
+         · 恢复要有可信的旧记录，且不能抢 #hash 这种有明确目标的跳转。
+       v7.48 之前两者共用下面那几个前置 return，结果首访（还没有任何记录）
+       连保存监听都挂不上 —— 第一次读完关掉什么也没留下，「下次回到原位」
+       永远等不到「第二次」。现在先挂保存，再按需恢复。 */
+    /* 保存位置是低频动作，不必每帧都算：回调里自带 450ms 节流 ——
+       timer 只设一次，触发后清空，滚动过程中大约每 450ms 落一次盘。
+       调度器负责「一帧一次」，节流这件事仍归这一处，别塞进调度器里。 */
+    var timer = null;
+    onScroll(function () {
+      if (timer) return;
+      timer = setTimeout(function () { timer = null; savePos(); }, 450);
+    }, 'resume');
+    window.addEventListener('pagehide', savePos);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') savePos();
+    });
+
     if (location.hash) return;
 
     var d = null;
@@ -2172,16 +2250,6 @@
     } else {
       window.addEventListener('load', function () { setTimeout(restore, 60); });
     }
-
-    var timer = null;
-    window.addEventListener('scroll', function () {
-      if (timer) return;
-      timer = setTimeout(function () { timer = null; savePos(); }, 450);
-    }, { passive: true });
-    window.addEventListener('pagehide', savePos);
-    document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'hidden') savePos();
-    });
   }
 
   /* 轻提示：不引第三方 toast，也不挡住正文 —— 固定在底部居中，几秒后自己走。
@@ -2305,28 +2373,20 @@
     }
 
     var isHidden = true;
-    var ticking = false;
-    function paint() {
-      ticking = false;
-      var doc = document.documentElement;
-      var max = doc.scrollHeight - window.innerHeight;
-      var p = max > 0 ? window.pageYOffset / max : 0;
-      if (p < 0) p = 0;
-      if (p > 1) p = 1;
+    /* 快照由调度器给（一帧一份）；首次自调用时没有，用同一份口径现取 */
+    function paint(s) {
+      s = s || scrollSnap();
+      var p = s.p;
       if (ring) ring.style.strokeDashoffset = String(CIRC * (1 - p));
 
-      var show = window.pageYOffset > 300;
+      var show = s.y > 300;
       if (show === isHidden) {
         isHidden = !show;
         if (show) btn.classList.add('show'); else btn.classList.remove('show');
       }
     }
     paint();
-    window.addEventListener('scroll', function () {
-      if (ticking) return;
-      ticking = true;
-      requestAnimationFrame(paint);
-    }, { passive: true });
+    onScroll(paint, 'top');
 
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var lock = false;
@@ -2885,10 +2945,11 @@
       });
 
       /* 补漏：一批只抓 3 个，剩下的「附近」月份在页面不动时没有新 IO 事件，
-         永远不会被点亮。滚动（含惯性）时再催一次，等停下来抓下一批 */
-      window.addEventListener('scroll', function () {
-        if (Object.keys(near).length) schedulePump();
-      }, { passive: true });
+         永远不会被点亮。滚动（含惯性）时再催一次，等停下来抓下一批。
+         挂在统一调度器上：别为这一行再加第二条 scroll 监听 */
+      onScroll(function () {
+        for (var k in near) { schedulePump(); return; }
+      }, 'archive');
     } else {
       /* 没有 IO 的老浏览器：退化成「上限内全量」，至少不会抓穿全站 */
       months.slice(0, maxMonths).forEach(function (mo) { loadMonth(mo.key); });

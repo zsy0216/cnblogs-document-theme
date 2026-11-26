@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.47 · 2026-11-26 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.48 · 2026-11-26 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -126,6 +126,53 @@ if (extra) hd.appendChild(mk('span', 'qb-count', extra));
 panel.appendChild(hd);
 return panel;
 }
+var onScroll = (function () {
+var old = window.__QB_SCROLL__;
+if (old && old.add) return old.add;
+var fns = [], names = [], queued = false, bound = false;
+function snap() {
+var y = window.pageYOffset;
+var vh = window.innerHeight;
+var max = Math.max(0, document.documentElement.scrollHeight - vh);
+return {
+y: y,
+vh: vh,
+max: max,
+p: max > 0 ? Math.min(1, Math.max(0, y / max)) : 0
+};
+}
+function flush() {
+queued = false;
+var s = snap();
+for (var i = 0; i < fns.length; i++) {
+try {
+fns[i](s);
+} catch (e) {
+pr(names[i], e);
+}
+}
+}
+function pr(name, e) {
+var q = window.__QB_ERR__ || (window.__QB_ERR__ = []);
+if (q.indexOf(name) < 0) q.push(name);
+try { console.warn('[qb] 滚动回调 ' + name + ' 失败（已跳过）', e); } catch (_) {}
+}
+function add(fn, name) {
+if (typeof fn !== 'function' || fns.indexOf(fn) > -1) return;
+fns.push(fn);
+names.push(name || ('scroll#' + fns.length));
+if (bound) return;
+bound = true;
+window.addEventListener('scroll', function () {
+if (queued) return;
+queued = true;
+requestAnimationFrame(flush);
+}, { passive: true });
+}
+window.__QB_SCROLL__ = { add: add, snap: snap, list: fns, names: names };
+return add;
+})();
+var scrollSnap = window.__QB_SCROLL__.snap;
 var LOGO_SVG =
 '<svg width="30" height="30" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">' +
 '<g fill="none" stroke="currentColor" stroke-width="7.4" stroke-linecap="round">' +
@@ -275,9 +322,7 @@ var links = [].slice.call(list.querySelectorAll('a'));
 var byId = {};
 links.forEach(function (a) { byId[a.getAttribute('data-t')] = a; });
 var box = left;
-var lock = false;
 function spy() {
-lock = false;
 var line = 120, cur = links[0];
 heads.forEach(function (h) {
 if (line >= h.getBoundingClientRect().top) cur = byId[h.id];
@@ -293,11 +338,7 @@ cur.offsetTop > box.scrollTop + box.clientHeight - 40)) {
 box.scrollTo({ top: cur.offsetTop - box.clientHeight / 2, behavior: 'smooth' });
 }
 }
-window.addEventListener('scroll', function () {
-if (lock) return;
-lock = true;
-requestAnimationFrame(spy);
-}, { passive: true });
+onScroll(spy, 'toc');
 spy();
 return true;
 }
@@ -1400,13 +1441,12 @@ behavior: 'smooth'
 });
 history.replaceState(null, '', a.getAttribute('href'));
 });
-var lock = false, heads = [];
+var heads = [];
 links.forEach(function (a) {
 var h = document.getElementById(a.getAttribute('data-t'));
 if (h) heads.push({ h: h, a: a });
 });
 function spy() {
-lock = false;
 if (!heads.length) return;
 var line = 110, cur = heads[0].a;
 heads.forEach(function (it) {
@@ -1423,11 +1463,7 @@ cur.offsetTop < list.scrollTop)) {
 list.scrollTop = Math.max(0, cur.offsetTop - list.clientHeight / 2);
 }
 }
-window.addEventListener('scroll', function () {
-if (lock) return;
-lock = true;
-requestAnimationFrame(spy);
-}, { passive: true });
+onScroll(spy, 'toc-drawer');
 }
 function initMobileMenu() {
 var links = document.querySelector('.qb-links');
@@ -1545,6 +1581,15 @@ prunePos();
 }
 function initResume() {
 if (!document.getElementById('cnblogs_post_body')) return;
+var timer = null;
+onScroll(function () {
+if (timer) return;
+timer = setTimeout(function () { timer = null; savePos(); }, 450);
+}, 'resume');
+window.addEventListener('pagehide', savePos);
+document.addEventListener('visibilitychange', function () {
+if (document.visibilityState === 'hidden') savePos();
+});
 if (location.hash) return;
 var d = null;
 try {
@@ -1573,15 +1618,6 @@ setTimeout(restore, 60);
 } else {
 window.addEventListener('load', function () { setTimeout(restore, 60); });
 }
-var timer = null;
-window.addEventListener('scroll', function () {
-if (timer) return;
-timer = setTimeout(function () { timer = null; savePos(); }, 450);
-}, { passive: true });
-window.addEventListener('pagehide', savePos);
-document.addEventListener('visibilitychange', function () {
-if (document.visibilityState === 'hidden') savePos();
-});
 }
 function showToast(text, actionText, onAction) {
 var old = document.getElementById('qb-toast');
@@ -1667,27 +1703,18 @@ ring.style.strokeDasharray = CIRC;
 ring.style.strokeDashoffset = CIRC;
 }
 var isHidden = true;
-var ticking = false;
-function paint() {
-ticking = false;
-var doc = document.documentElement;
-var max = doc.scrollHeight - window.innerHeight;
-var p = max > 0 ? window.pageYOffset / max : 0;
-if (p < 0) p = 0;
-if (p > 1) p = 1;
+function paint(s) {
+s = s || scrollSnap();
+var p = s.p;
 if (ring) ring.style.strokeDashoffset = String(CIRC * (1 - p));
-var show = window.pageYOffset > 300;
+var show = s.y > 300;
 if (show === isHidden) {
 isHidden = !show;
 if (show) btn.classList.add('show'); else btn.classList.remove('show');
 }
 }
 paint();
-window.addEventListener('scroll', function () {
-if (ticking) return;
-ticking = true;
-requestAnimationFrame(paint);
-}, { passive: true });
+onScroll(paint, 'top');
 var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 var lock = false;
 function toTop() {
@@ -2114,9 +2141,9 @@ if (!sec) return;
 sec.setAttribute('data-arc-key', mo.key);
 io.observe(sec);
 });
-window.addEventListener('scroll', function () {
-if (Object.keys(near).length) schedulePump();
-}, { passive: true });
+onScroll(function () {
+for (var k in near) { schedulePump(); return; }
+}, 'archive');
 } else {
 months.slice(0, maxMonths).forEach(function (mo) { loadMonth(mo.key); });
 }
