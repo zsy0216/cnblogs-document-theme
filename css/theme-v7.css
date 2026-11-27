@@ -1,6 +1,6 @@
 /* ============================================================
-   流苏主题 v7.61 · 2026-11-26
-   最近：localStorage 统一存储工具：新键带版本+TTL，启动清理过期键与旧前缀
+   流苏主题 v7.62 · 2026-11-26
+   最近：代码字体栈改用系统等宽字体，去掉未加载的 JetBrains Mono 引用
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
    ------------------------------------------------------------
@@ -1904,7 +1904,7 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     border-radius: 4px;
     font-size: .9em;
     color: var(--code-ink);
-    font-family: "JetBrains Mono", Consolas, Monaco, monospace;
+    font-family: ui-monospace, "Cascadia Code", Consolas, Monaco, monospace;
 }
 /*! imp:vendor | 园方给代码块写死深色底、12px 字号与边框，部分还带 !important */
 #cnblogs_post_body pre {
@@ -1981,7 +1981,7 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     padding: 5px 10px 5px 14px;
     border-bottom: 1px solid var(--pre-line);
     background: rgba(255, 255, 255, .035);
-    font-family: "JetBrains Mono", Consolas, Monaco, monospace;
+    font-family: ui-monospace, "Cascadia Code", Consolas, Monaco, monospace;
     font-size: 12px;
     line-height: 1.5;
     color: var(--pre-num);
@@ -2062,7 +2062,7 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     border: 0;
     border-top: 1px solid var(--pre-line);
     background: rgba(255, 255, 255, .035);
-    font-family: "JetBrains Mono", Consolas, Monaco, monospace;
+    font-family: ui-monospace, "Cascadia Code", Consolas, Monaco, monospace;
     font-size: 12px;
     line-height: 1.4;
     color: var(--pre-num);
@@ -2222,7 +2222,7 @@ body.qb-dark #cnblogs_post_body .qb-copyright { border-color: rgba(255, 255, 255
     border-radius: 5px;
     background: var(--card);
     box-shadow: 0 1px 0 var(--line);
-    font-family: "JetBrains Mono", Consolas, Monaco, monospace;
+    font-family: ui-monospace, "Cascadia Code", Consolas, Monaco, monospace;
     font-size: .82em;
     line-height: 1.55;
     text-align: center;
