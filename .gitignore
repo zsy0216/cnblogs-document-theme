@@ -44,9 +44,5 @@ _tmp/
 dist/paste/inline/
 dist/paste/hybrid/
 
-# 本地审查草稿：v7.39 基线建议稿（多数条目已在 v7.40~v7.66 实现），
-# 含线上站点信息，仅本地留存做需求溯源，不进公开仓库。
-cnblogs-document-theme-修改建议.md
-
 # 钉版快照清单（记录被钉的不可变引用与 sha384），生成脚本要用，必须入库
 !_dev-tools/pin.json
