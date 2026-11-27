@@ -168,6 +168,16 @@ def check(found, quiet=False):
         elif not quiet:
             print('✓ %-32s 链接锚点 @%s' % (path, list(anchors)[0]))
 
+        # HTML 注释门禁（v7.66 线上实测）：博客园后台校验「页首不是有效的 HTML」并拒绝保存，
+        # 原因是注释内出现了 --follow-master 的双连字符 —— HTML 注释内部不允许出现 --。
+        # 缺陷只在贴字段那一刻暴露（CDN 上的 JS/CSS 完全正常），最容易漏检，所以进门禁。
+        for cm in re.finditer(r'<!--(.*?)-->', text, re.S):
+            if '--' in cm.group(1):
+                line = text[:cm.start(1)].count('\n') + 1
+                print('✗ %-32s HTML 注释内含 --（第 %d 行，博客园后台会拒绝保存）' % (path, line))
+                ok = False
+                break
+
     return ok
 
 
