@@ -1,6 +1,6 @@
 /* ============================================================
-   流苏主题 v7.64 · 2026-11-27
-   最近：修复文章页首屏灰屏过久：settle 等归档/侧栏/分类改加墙钟硬上限，超时强制放行
+   流苏主题 v7.65 · 2026-11-27
+   最近：页脚署名旁加当前版本小字（读脚本自带 QB_VER，发版自动同步）；更新置顶推广帖版本号并改为以页脚为准；bump --check 校验三处 QB_VER 一致
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
    ------------------------------------------------------------
@@ -2474,6 +2474,24 @@ body.qb-dark #cnblogs_post_body mark { background: rgba(187, 128, 9, .40); color
     color: var(--accent-deep);
     border-bottom-color: currentColor;
 }
+/* 当前版本小字（v7.65）：跟在署名链接后面，字体再小一档、颜色仍是达标的 --meta。
+   不叠 opacity —— v7.51 把整行 .85 的透明度删掉就是因为它把对比度吃回 3.68:1；
+   --meta 在页面底 4.97:1 / 白卡 5.43:1，暗色 5.62:1，都过 AA，再淡就违规。
+   用 ::before 画分隔符而非写进文本，textContent 就只剩版本号（便于验证）。
+   nowrap 防止 v7.65 在 320px 下被拆成两截；margin-left 拉开与署名 ↗ 的距离。 */
+#footer .qb-credit .qb-credit-ver {
+    margin-left: 8px;
+    font-size: 11px;
+    color: var(--meta);
+    white-space: nowrap;
+    /* 版本号是给人核对的，用等宽数字避免不同字体下 v7.65 宽度跳动 */
+    font-variant-numeric: tabular-nums;
+}
+#footer .qb-credit .qb-credit-ver::before {
+    content: '·';
+    margin-right: 8px;
+}
+/* 打印时整块页脚已隐藏（见 @media print），这里不必再写一遍 */
 
 /* ---------- 8. 回到页首按钮 ---------- */
 /* 回到顶部：44px 圆形 + 上箭头 + 阅读进度环 */

@@ -12,6 +12,13 @@
  *   4) credit:false 不生效（写死）；credit 传字符串也不改文案
  *   5) 页面没有 #footer 时不抛错，其余功能照常
  *   6) 打印样式里页脚整块隐藏，署名不会印在纸上
+ *
+ * v7.65 追加第 7 段：页脚署名旁的**当前版本小字**。
+ *   之前页面上唯一的版本字样是置顶推广帖正文里手写的「当前版本 v7.36」，
+ *   文章不会跟着发版更新，早就是旧数。现在版本号改由脚本自带的 QB_VER 常量
+ *   随发版自动 +1，页脚直接显示「这一刻真正在跑的那一版」。
+ *   这一段要钉住：版本号取自 bundle 里的 QB_VER（不写死）、与 CSS 头部版本
+ *   真源一致、格式 v7.N、挂在 <a> 外（署名链接文案不变）、幂等、打印隐藏。
  */
 const fs = require('fs');
 const { chromium } = require('playwright-core');
@@ -20,6 +27,15 @@ const ROOT = 'E:/Documents/WorkBuddy/2026-10-11-15-08-36/blogcn-nicen-theme/';
 const BUNDLE = fs.readFileSync(ROOT + 'dist/document-theme.js', 'utf8');
 const REPO = 'https://github.com/zsy0216/cnblogs-document-theme';
 const TEXT = 'Theme powered by cnblogs-document-theme';
+
+/* 版本号一律从产物里读，杜绝验证脚本自己又抄一份「旧数」 */
+const CSS_SRC = fs.readFileSync(ROOT + 'css/theme-v7.css', 'utf8');
+const CSS_VER = (CSS_SRC.match(/流苏主题\s+(v\d+\.\d+)\s*·/) || [])[1];
+const JS_VER = (BUNDLE.match(/\bQB_VER\s*=\s*'([^']+)'/) || [])[1];
+if (!CSS_VER || !JS_VER) {
+  console.error('✗ 读不到版本真源 / QB_VER：', { CSS_VER, JS_VER });
+  process.exit(1);
+}
 
 const SITE = 'https://www.cnblogs.com/zhangshuaiyin/';
 const PARA = '这一段用来凑字数，讨论的是页脚署名的展示方式。'.repeat(5);
@@ -85,6 +101,8 @@ const probe = () => {
   const a = box ? box.querySelector('a') : null;
   const ft = document.getElementById('footer');
   const gen = document.querySelector('meta[name="generator"]');
+  const vers = document.querySelectorAll('.qb-credit-ver');
+  const ver = vers[0];
   return {
     n: boxes.length,
     text: a ? a.textContent : '',
@@ -95,6 +113,14 @@ const probe = () => {
     lastChild: !!(box && ft && ft.lastElementChild === box),
     genN: document.querySelectorAll('meta[name="generator"]').length,
     gen: gen ? gen.getAttribute('content') : '',
+    /* 版本小字：个数 / 文本 / 是否为 <a> 的兄弟节点（不在链接内）/ 标签 / title */
+    verN: vers.length,
+    ver: ver ? ver.textContent : '',
+    verSibling: !!(ver && a && ver.parentNode === a.parentNode && !a.contains(ver)),
+    verTitle: ver ? ver.getAttribute('title') : '',
+    verColor: ver ? getComputedStyle(ver).color : '',
+    verFontSize: ver ? getComputedStyle(ver).fontSize : '',
+    verVisible: ver ? getComputedStyle(ver).display : '',
     left: !!document.getElementById('qb-left'),
     footerVisible: ft ? getComputedStyle(ft).display : '',
   };
@@ -183,6 +209,62 @@ const probe = () => {
     await p.emulateMedia({ media: 'print' });
     const r = await p.evaluate(probe);
     eq('打印时 #footer 隐藏', r.footerVisible, 'none');
+    await p.emulateMedia({ media: 'screen' });
+    await ctx.close();
+  }
+
+  /* ---------- 7. 页脚当前版本小字（v7.65） ---------- */
+  console.log('\n[7] 页脚当前版本小字');
+  {
+    eq('版本真源与脚本 QB_VER 一致', JS_VER, CSS_VER);
+    ck('QB_VER 格式为 v7.N', /^v\d+\.\d+$/.test(JS_VER), JS_VER);
+
+    const { ctx, p, errs } = await open(browser, {});
+    const r = await p.evaluate(probe);
+    eq('版本小字恰好一个', r.verN, 1);
+    eq('小字文本 = 脚本 QB_VER', r.ver, JS_VER);
+    eq('小字与 CSS 版本真源一致', r.ver, CSS_VER);
+    ck('版本号格式 v7.N', /^v\d+\.\d+$/.test(r.ver), r.ver);
+    ck('是署名 <a> 的兄弟节点，不在链接内', r.verSibling, r);
+    eq('署名链接文案未被版本号污染', r.text, TEXT);
+    ck('title 说明这是当前版本', /当前.*版本/.test(r.verTitle || ''), r.verTitle);
+    ck('generator 也带同一版本', r.gen.indexOf(JS_VER) >= 0, r.gen);
+    /* --meta 达标色：浅色 #5f6b7a / 暗色 #8b949e，只看有取到颜色且不是纯黑兜底 */
+    ck('版本小字有计算出的颜色', !!r.verColor && r.verColor !== 'rgb(0, 0, 0)', r.verColor);
+    ck('字号确实比署名小（< 12px）', parseFloat(r.verFontSize) > 0 && parseFloat(r.verFontSize) < 12,
+      r.verFontSize);
+    eq('屏幕上版本小字可见', r.verVisible, 'inline');
+    ck('没有 JS 报错', errs.length === 0, errs);
+    await ctx.close();
+  }
+
+  /* ---------- 8. 版本小字的幂等 / 无页脚 / 打印 ---------- */
+  console.log('\n[8] 版本小字：幂等、无 #footer、打印');
+  {
+    const { ctx, p } = await open(browser, {});
+    const idem = await p.evaluate(() => {
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      return {
+        n: document.querySelectorAll('.qb-credit-ver').length,
+        genN: document.querySelectorAll('meta[name="generator"]').length,
+      };
+    });
+    eq('DCL 两次后仍只有一个版本小字', idem.n, 1);
+    eq('generator 仍只有一个', idem.genN, 1);
+    await ctx.close();
+  }
+  {
+    const { ctx, p } = await open(browser, { noFooter: true });
+    const r = await p.evaluate(probe);
+    eq('无 #footer 时不硬塞版本小字', r.verN, 0);
+    await ctx.close();
+  }
+  {
+    const { ctx, p } = await open(browser, {});
+    await p.emulateMedia({ media: 'print' });
+    const r = await p.evaluate(probe);
+    eq('打印时版本小字随页脚隐藏', r.footerVisible, 'none');
     await p.emulateMedia({ media: 'screen' });
     await ctx.close();
   }

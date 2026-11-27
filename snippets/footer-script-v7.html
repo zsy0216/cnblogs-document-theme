@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.64 · 2026-11-27 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.65 · 2026-11-27 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.64 · 2026-11-27 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.65 · 2026-11-27 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -41,6 +41,21 @@
   /* 主题仓库：页脚署名反链与 <meta name="generator"> 共用这一处地址。
      要搬仓库只改这一行，别在下面各处再写一遍。 */
   var REPO = 'https://github.com/zsy0216/cnblogs-document-theme';
+
+  /* 当前主题版本 —— 页脚署名旁的小字读它，<meta name="generator"> 也带上它。
+     这一行由 _dev-tools/bump-version.py 统一改写，--check 会校验它与
+     css/theme-v7.css 头部的版本真源一致（三个产物里的 QB_VER 也一起验），
+     不要手改、也不要在别处再抄一个版本号。
+
+     为什么是「脚本自带的常量」，而不是运行时现成能拿到的那几个值：
+       · 页首 URL 的 ?v= 缓存键：内联 / 钉版形态根本没有 URL 参数；CDN 版本错位时
+         它还可能是上一版的值（v7.63 那次巨型箭头就是这么被掩盖的）。
+       · dist/v.json 探测值 / sessionStorage['qb-asset-ver']：那是「下一次进站才生效」
+         的版本，会超前于本页此刻正在执行的脚本，写上去等于撒谎。
+       · QB_VER 跟着这份脚本一起编译、一起发布：它显示的就是「此刻真正在跑的这一版」。
+         反过来，页脚的版本号与页首 ?v= 缓存键对不上时，正好一眼看出 CDN 各层没
+         同步 —— 这本身就是版本核对最有用的那一条证据。 */
+  var QB_VER = 'v7.65';
 
   /* 归档默认指向「当前年月」：/<app>/p/archive/ 根路径实测 404，必须带年月。
      配置里写死的年月下个月就失效，所以链接支持占位符 —— 见 resolveHref。 */
@@ -2940,12 +2955,21 @@
      能删吗：能。js 是公开可读的，fork 之后改掉这一行即可，MIT 允许。
      所谓「写死」只是让普通使用者不必做决定，不是技术上锁住 —— 任何前端代码都锁不住。
      另写一条 <meta name="generator">：零视觉成本，WordPress / Hugo / VitePress 都这么标。
-     文案：Theme powered by cnblogs-document-theme（拆成两段是为了窄屏断行，见下）。 */
+     文案：Theme powered by cnblogs-document-theme（拆成两段是为了窄屏断行，见下）。
+
+     v7.65 补：署名旁再带一个当前版本小字（.qb-credit-ver），读的是上面那个 QB_VER。
+       页面上原先没有任何版本字样，唯一能看到的数字是置顶推广帖正文里手写的
+       「当前版本 v7.36」——那是 2026-11-07 写文章时抄进去的，早就过期了，
+       而推广文这类正文不会跟着发版自动更新。现在版本号改由脚本自报，
+       发版时 bump-version.py 连带这里的常量一起 +1，页面上永远是对的那一版。
+       小字刻意做成 <a> 的兄弟节点、不塞进链接里：署名整句仍是可点链接，
+       文案断言（a.textContent）不变，读屏也不会把版本号念成链接名的一部分。 */
   function initCredit() {
     if (!document.querySelector('meta[name="generator"]')) {
       var gen = mk('meta');
       gen.setAttribute('name', 'generator');
-      gen.setAttribute('content', 'cnblogs-document-theme');
+      /* 带上版本：Ctrl+U / 查看源代码时除页脚小字外，还有一处机器可读的版本证据 */
+      gen.setAttribute('content', 'cnblogs-document-theme ' + QB_VER);
       (document.head || document.documentElement).appendChild(gen);
     }
 
@@ -2964,6 +2988,12 @@
     a.rel = 'noopener';
     a.title = 'cnblogs-document-theme · 博客园文档风主题 · MIT';
     bar.appendChild(a);
+    /* 版本小字：与署名同一行、在其后。文本就是 QB_VER（如 v7.65），
+       分隔符交给 CSS 的 ::before，这样 textContent 只有版本号，便于断言。
+       title 说明它代表什么，hover 时不必猜。 */
+    var ver = mk('span', 'qb-credit-ver', QB_VER);
+    ver.setAttribute('title', '当前页面运行的主题版本');
+    bar.appendChild(ver);
     ft.appendChild(bar);
   }
 

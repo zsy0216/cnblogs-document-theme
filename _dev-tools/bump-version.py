@@ -27,6 +27,20 @@ os.chdir(ROOT)
 
 TOKEN = re.compile(r'流苏主题\s+(v\d+\.\d+)\s*·\s*(\d{4}-\d{2}-\d{2})')
 
+# v7.65：页脚版本小字读的是脚本里的运行时常量 QB_VER。它不是「流苏主题 vX · 日期」
+# 那种横幅注释，TOKEN 替不到，必须单独同步；否则发完版页脚仍停在旧版本号 ——
+# 那就是这次要修的「置顶帖里写着旧数」的翻版，只是换了地方。
+# 三个文件都会带这行赋值：源码、压缩版页脚、合并托管版（后两者由前两者生成）。
+QB_VER_FILES = [
+    'snippets/footer-script-v7.html',
+    'snippets/footer-script-v7.min.html',
+    'dist/document-theme.js',
+]
+QB_VER_SRC = QB_VER_FILES[0]
+# 宽松匹配：压缩器会把等号两边的空格收掉，写成 var QB_VER='v7.65'; 也要认。
+# 只认「QB_VER = '<值>'」这种赋值，注释里提到 QB_VER 三个字不会误命中。
+QB_VER_CONST = re.compile(r"\bQB_VER\s*=\s*'([^']+)'")
+
 FILES = [
     'css/theme-v7.css',
     'snippets/head-nav-v7.html',
@@ -114,6 +128,24 @@ def check(found, quiet=False):
         elif not quiet:
             print('✓ %-32s %s' % (path, mm.group(1)))
 
+    # QB_VER：运行时版本常量（页脚版本小字读它）。三处都必须恰好一个、
+    # 且等于 CSS 头部的版本真源。少了哪一处，页面就会显示旧版或干脆不显示。
+    src_ver = current_version(found)
+    for path in QB_VER_FILES:
+        if not os.path.exists(path):
+            print('✗ %-32s QB_VER 文件不存在（跑一次生成脚本）' % path)
+            ok = False
+            continue
+        hits = QB_VER_CONST.findall(read(path))
+        if len(hits) != 1:
+            print('✗ %-32s QB_VER 应有 1 处，实际 %d 处 %s' % (path, len(hits), hits))
+            ok = False
+        elif hits[0] != src_ver:
+            print('✗ %-32s QB_VER=%s ≠ 源码 %s' % (path, hits[0], src_ver))
+            ok = False
+        elif not quiet:
+            print('✓ %-32s QB_VER=%s' % (path, hits[0]))
+
     return ok
 
 
@@ -163,6 +195,17 @@ def main():
         if cnt == 0:
             sys.exit('✗ %s 里没找到版本 token，先确认头部格式' % p)
         write(p, new)
+
+    # 1b) 运行时版本常量 QB_VER（页脚版本小字读它）。
+    #     必须在重建产物之前改源文件：min 版页脚与 document-theme.js 都是从它生成的，
+    #     改完再跑生成脚本，三处自然一起跟上；顺序反了 --check 会当场报不一致。
+    qb = read(QB_VER_SRC)
+    qb_new, qb_cnt = QB_VER_CONST.subn(
+        lambda m: m.group(0).replace(m.group(1), ver), qb)
+    if qb_cnt != 1:
+        sys.exit('✗ %s 里 QB_VER 应有 1 处，实际 %d 处；不要在多处定义版本常量' %
+                 (QB_VER_SRC, qb_cnt))
+    write(QB_VER_SRC, qb_new)
 
     # 2) CSS 头部「最近：」摘要
     if args.note:
