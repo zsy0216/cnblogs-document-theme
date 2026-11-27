@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.62 · 2026-11-26 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.63 · 2026-11-27 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.62 · 2026-11-26 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.63 · 2026-11-27 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -471,15 +471,46 @@
     right.insertBefore(panel, right.firstChild);
   }
 
-  /* ============ 0d. 窄屏公告折叠块（v7.55） ============
+  /* ============ 0d. 窄屏公告折叠块（v7.55，v7.63 收紧到只在窄屏存在） ============
      ≤1024px 右栏整列隐藏，公告跟着没了。窄屏改在正文上方给一个默认收起的块：
      想看的点开，不看的只占一行，不挤首屏。列表页不加 —— 首页/归档/标签页的
      首屏要留给文章列表，公告在这里没有「必须看见」的理由。
 
+     v7.63：以前这个块在桌面也建，只靠 CSS 的 .qb-notice-fold{display:none} 藏。
+     一旦完整 CSS 比脚本旧（CDN 版本错位，比如回源拿到还没有折叠块规则的 v7.44），
+     桌面就直接把块露出来；里面的 chevron 又只有一个 viewBox、尺寸全靠 ≤1024px
+     媒体查询给，桌面不命中，SVG 会按容器宽度撑到几百像素，把正文整段推下去。
+     现在两道硬约束都放在脚本/HTML 自身，不再赌 CSS 一定到位：
+       ① SVG 写死 width/height=14（见下面 insertAdjacentHTML）；
+       ② 本函数只在窄屏建 DOM，跨断点时用 matchMedia change 增删。
+     CSS 那边也把尺寸规则提到全局，三方任一到位都不会再出现巨型箭头。
+
      数据源优先 #qb-notice（本主题按 LS_CONFIG.notice 渲染的那份），
      退回 #blog-news（博客园后台「公告」字段）。后者里面混着 #profile_block，
      那是「关于我」不是公告，搬进正文上方会显得莫名其妙，删掉。 */
+  var FOLD_MQ = '(max-width: 1024px)';
+  function foldIsNarrow() {
+    return window.matchMedia ? window.matchMedia(FOLD_MQ).matches
+                             : window.innerWidth <= 1024;
+  }
+  function dropNoticeFold() {
+    var old = document.getElementById('qb-notice-fold');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+  }
+  var foldMqBound = false;
+  function bindNoticeFoldMq() {
+    if (foldMqBound || !window.matchMedia) return;
+    var mq = window.matchMedia(FOLD_MQ);
+    if (!mq.addEventListener && !mq.addListener) return;
+    var onChange = function () { safe('fold', initNoticeFold); };
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else mq.addListener(onChange);
+    foldMqBound = true;
+  }
   function initNoticeFold() {
+    bindNoticeFoldMq();
+    /* 桌面不留 DOM：CSS 版本错位时也没东西可露出来 */
+    if (!foldIsNarrow()) { dropNoticeFold(); return; }
     if (document.getElementById('qb-notice-fold')) return;
     if (CFG.notice && CFG.notice.show === false) return;
     var detail = document.getElementById('post_detail');
@@ -511,7 +542,7 @@
     span.textContent = (CFG.notice && CFG.notice.title) || '公告';
     sum.appendChild(span);
     sum.insertAdjacentHTML('beforeend',
-      '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" ' +
+      '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" ' +
       'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
       '<path d="M4 6l4 4 4-4"/></svg>');
 

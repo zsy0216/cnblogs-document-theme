@@ -104,7 +104,7 @@ async function open(browser, o = {}) {
   const html = page(o.body == null ? POST + SIDEBAR : o.body, o.pre == null ? FIELD_PRE : o.pre, o.extra);
   await p.route('**/*', (route) => {
     const u = route.request().url();
-    if (u.endsWith('/theme.css')) return route.fulfill({ contentType: 'text/css', body: CSS });
+    if (u.endsWith('/theme.css')) return route.fulfill({ contentType: 'text/css', body: o.css || CSS });
     if (u.endsWith('/document-theme.js')) {
       return route.fulfill({ contentType: 'application/javascript', body: BUNDLE });
     }
@@ -148,7 +148,8 @@ const probe = (p) => p.evaluate(() => {
     const s = await probe(p);
     expect(`${w}px 右栏/汉堡`, `${s.side}/${s.burger}`, want);
     if (w !== 1440) expect(`${w}px 菜单让位`, s.links, 'none');
-    if (w === 1440) expect('1440px 折叠块不显示', s.fold, 'none');
+    /* v7.63：桌面连 DOM 都不建（不再靠 CSS display:none 藏），所以是 missing */
+    if (w === 1440) expect('1440px 桌面不生成折叠块', s.fold, 'missing');
     else expect(`${w}px 折叠块显示`, s.fold, 'block');
     await ctx.close();
   }
@@ -334,6 +335,78 @@ const probe = (p) => p.evaluate(() => {
     has('产物里有折叠块样式', CSS, '.qb-notice-fold');
     has('产物里有抽屉搜索样式', CSS, '.qb-mmenu-search');
     has('脚本里有折叠块构建', BUNDLE, 'qb-notice-fold');
+    /* v7.63 三道防线：尺寸规则在全局、SVG 自带属性、脚本有窄屏守卫与跨断点监听 */
+    const before1024 = SRC_CSS.slice(0, SRC_CSS.indexOf('@media screen and (max-width: 1024px)'));
+    has('chevron 尺寸规则在全局（不只在窄屏媒体查询里）', before1024, '.qb-notice-fold-hd svg');
+    has('脚本里 chevron 自带 width/height', BUNDLE, 'width="14" height="14"');
+    has('脚本里有窄屏守卫', BUNDLE, 'foldIsNarrow');
+    has('脚本里有跨断点监听', BUNDLE, 'FOLD_MQ');
+  }
+
+  console.log('\n[G] 版本错位：JS 新版 + CSS 里没有折叠块规则（模拟 v7.44 回源）');
+  /* 把 CSS 里所有 qb-notice-fold 选择器改名 = 旧版那份根本没有这套规则。
+     v7.62 及以前的脚本在桌面也建折叠块，chevron 只有 viewBox、尺寸又只写在
+     ≤1024px 媒体查询里 —— 于是桌面 SVG 撑满容器，正文被推下几百像素。
+     实测事故：chevron 被撑到约 440×280px，正文下移约 700px。 */
+  const OLD_CSS = CSS.split('qb-notice-fold').join('qb-notice-fold-old');
+  {
+    const base = await open(browser, { viewport: { width: 1440, height: 900 } });
+    const baseTop = await base.p.evaluate(() =>
+      Math.round(document.querySelector('.postBody').getBoundingClientRect().top));
+    await base.ctx.close();
+
+    const mis = await open(browser, { viewport: { width: 1440, height: 900 }, css: OLD_CSS });
+    const s = await mis.p.evaluate(() => {
+      const big = [].slice.call(document.querySelectorAll('svg')).filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 60 || r.height > 60;
+      }).map((el) => ({
+        w: Math.round(el.getBoundingClientRect().width),
+        h: Math.round(el.getBoundingClientRect().height),
+      }));
+      return {
+        fold: !!document.getElementById('qb-notice-fold'),
+        big,
+        top: Math.round(document.querySelector('.postBody').getBoundingClientRect().top),
+      };
+    });
+    expect('错位时桌面不建折叠块 DOM', s.fold, false);
+    expect('错位时没有超大 SVG', s.big.length, 0);
+    truthy('正文位置与正常一致（未被推下）', Math.abs(s.top - baseTop) < 10);
+    expect('错位时无脚本异常', mis.errs.join('|'), '');
+    await mis.ctx.close();
+  }
+  {
+    /* 第二道防线：即使 CSS 完全没有尺寸规则，窄屏 chevron 也该是 14px（inline 属性兜底） */
+    const { ctx, p } = await open(browser, { viewport: { width: 768, height: 860 }, css: OLD_CSS });
+    const svg = await p.evaluate(() => {
+      const el = document.querySelector('#qb-notice-fold .qb-notice-fold-hd svg');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return {
+        w: Math.round(r.width), h: Math.round(r.height),
+        aw: el.getAttribute('width'), ah: el.getAttribute('height'),
+      };
+    });
+    expect('旧 CSS 下窄屏 chevron 有 inline width', svg && svg.aw, '14');
+    expect('旧 CSS 下窄屏 chevron 有 inline height', svg && svg.ah, '14');
+    expect('旧 CSS 下窄屏 chevron 渲染宽 14', svg && svg.w, 14);
+    expect('旧 CSS 下窄屏 chevron 渲染高 14', svg && svg.h, 14);
+    await ctx.close();
+  }
+
+  console.log('\n[H] 跨断点：桌面↔窄屏自动增删折叠块');
+  {
+    const { ctx, p, errs } = await open(browser, { viewport: { width: 1440, height: 900 } });
+    expect('桌面起始无折叠块', await p.evaluate(() => !!document.getElementById('qb-notice-fold')), false);
+    await p.setViewportSize({ width: 768, height: 860 });
+    await p.waitForTimeout(260);
+    expect('桌面→窄屏 自动补建', await p.evaluate(() => !!document.getElementById('qb-notice-fold')), true);
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await p.waitForTimeout(260);
+    expect('窄屏→桌面 自动移除', await p.evaluate(() => !!document.getElementById('qb-notice-fold')), false);
+    expect('跨断点无脚本异常', errs.join('|'), '');
+    await ctx.close();
   }
 
   await browser.close();

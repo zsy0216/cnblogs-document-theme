@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.62 · 2026-11-26 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.63 · 2026-11-27 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -296,7 +296,28 @@ bd.innerHTML = html;
 panel.appendChild(bd);
 right.insertBefore(panel, right.firstChild);
 }
+var FOLD_MQ = '(max-width: 1024px)';
+function foldIsNarrow() {
+return window.matchMedia ? window.matchMedia(FOLD_MQ).matches
+: window.innerWidth <= 1024;
+}
+function dropNoticeFold() {
+var old = document.getElementById('qb-notice-fold');
+if (old && old.parentNode) old.parentNode.removeChild(old);
+}
+var foldMqBound = false;
+function bindNoticeFoldMq() {
+if (foldMqBound || !window.matchMedia) return;
+var mq = window.matchMedia(FOLD_MQ);
+if (!mq.addEventListener && !mq.addListener) return;
+var onChange = function () { safe('fold', initNoticeFold); };
+if (mq.addEventListener) mq.addEventListener('change', onChange);
+else mq.addListener(onChange);
+foldMqBound = true;
+}
 function initNoticeFold() {
+bindNoticeFoldMq();
+if (!foldIsNarrow()) { dropNoticeFold(); return; }
 if (document.getElementById('qb-notice-fold')) return;
 if (CFG.notice && CFG.notice.show === false) return;
 var detail = document.getElementById('post_detail');
@@ -323,7 +344,7 @@ var span = document.createElement('span');
 span.textContent = (CFG.notice && CFG.notice.title) || '公告';
 sum.appendChild(span);
 sum.insertAdjacentHTML('beforeend',
-'<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" ' +
+'<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" ' +
 'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
 '<path d="M4 6l4 4 4-4"/></svg>');
 var box = document.createElement('div');

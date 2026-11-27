@@ -1,6 +1,6 @@
 /* ============================================================
-   流苏主题 v7.62 · 2026-11-26
-   最近：代码字体栈改用系统等宽字体，去掉未加载的 JetBrains Mono 引用
+   流苏主题 v7.63 · 2026-11-27
+   最近：修复桌面巨型箭头：折叠块只在窄屏建 DOM、chevron 写死 14px、CSS 尺寸规则提到全局
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
    ------------------------------------------------------------
@@ -1067,6 +1067,11 @@ html.qb-arc-page #mainContent .entrylist {
    为什么用 <details> 而不是自建折叠：键盘 Enter/Space、读屏的展开/收起状态、
    浏览器内查找（Ctrl+F 命中时会自动展开）全是原生的，自己写要补一堆。 */
 .qb-notice-fold { display: none; }
+/* v7.63：chevron 尺寸写死在全局，不再只靠窄屏媒体查询。
+   脚本建出来的 <svg> 也带了 width/height 属性（双保险）：万一完整 CSS 比脚本旧
+   （CDN 版本错位），桌面既没有 display:none、媒体查询又不命中，一个只有 viewBox
+   的 SVG 会按容器宽度撑到几百像素，把正文整段推下去（实测 440×280px）。 */
+.qb-notice-fold-hd svg { width: 14px; height: 14px; flex: 0 0 14px; }
 @media screen and (max-width: 1024px) {
     .qb-notice-fold {
         display: block;
@@ -1088,10 +1093,8 @@ html.qb-arc-page #mainContent .entrylist {
         -webkit-tap-highlight-color: transparent;
     }
     .qb-notice-fold-hd::-webkit-details-marker { display: none; }
+    /* 尺寸已在上面全局写死；这里只补布局与配色 */
     .qb-notice-fold-hd svg {
-        flex: 0 0 14px;
-        width: 14px;
-        height: 14px;
         margin-left: auto;
         color: var(--meta);
         transition: transform .18s ease;
