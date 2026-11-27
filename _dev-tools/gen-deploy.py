@@ -7,13 +7,15 @@
     python _dev-tools/gen-deploy.py --check         只比对，不写盘
     python _dev-tools/gen-deploy.py --pin <ref>     钉版：按 tag/提交重算 sha384，写入 pin.json
     python _dev-tools/gen-deploy.py --no-pin        不生成钉版（默认 pin.json 在就一并生成）
+    python _dev-tools/gen-deploy.py --ref v7.66       定版：显式指定本次要打的确定版 tag
+    python _dev-tools/gen-deploy.py --follow-master   逃生开关：链接跟随 @master（非正式分发）
 
 产物（全托管 = 后台只填 CSS 与页首两个字段，页脚与公告保持空白；**不需要上传任何文件**）
     落点遵循一条规矩（作者 2026-11-18）：**paste 目录只放要粘贴的文件**，别的一律挪开。
     dist/paste/样式.min.css       = 「页面定制 CSS 代码」字段（压缩成一行，3 KB）
     dist/paste/页首.html          = 「页首 HTML 代码」字段（通用版，发给别人用）：
                                     配置整块留空，脚本按当前站点推导品牌名与站内链接；
-                                    js 从 jsDelivr 取，主源 cdn、备源 fastly，都跟随 @master。
+                                    js 从 jsDelivr 取，主源 cdn、备源 fastly，都钉在当前确定版 tag。
     dist/author/页首-我的站.html   = 同一套模板，但配置是作者本站的（品牌 / 头像 / 公告 / 菜单）。
                                     只有作者自己贴这一份，单独放 author/ 不进 paste，免得别人误贴。
     dist/paste/pin/              = 钉版那一套（样式 + 通用页首）：引用不可变 + SRI，
@@ -78,14 +80,15 @@ HOSTED_LAYOUT = {
 # v7.34 起不再当备源：那份文件是手工上传的，发版后很容易停在旧包（实测 v7.32 发布当天
 # 该地址仍是上一版），兜底下来会和刚贴的 CSS 版本错配。留作应急手工回滚用。
 BUNDLE_URL = 'https://blog-static.cnblogs.com/files/blogs/477677/document-theme.js'
-# GitHub 仓库镜像（jsDelivr），页首优先取它。改版只要 push，不必再登后台传文件。
+# GitHub 仓库镜像（jsDelivr），页首优先取它。定版只要 push + 打 tag，不必再登后台传文件；
+# 中间版本只 bump / push master，锚点沿用上一个确定版 tag。
 #
 # v7.36：锚点从 @latest（最新 tag）改成 @master（分支）。
 #   起因是作者 2026-11-18 的要求：「不用每次都打 tag，大版本的时候才打」。@latest 的语义是
 #   「最新 tag」，不打 tag 就永远停在旧版 —— 所以这两件事只能二选一：
 #     · @latest + 每次发版打 tag（v7.28~v7.35 的做法，tag 列表成了一本流水账）
-#     · @master + 大版本才打 tag（现在这个）
-#   选后者。以前不敢用分支引用的两个理由，现在都不成立了：
+#     · @master + 大版本才打 tag（当时选了这个）
+#   当时不敢用分支引用的两个理由，后来都堵上了（历史，留着别再走回头路）：
 #     ① gcore 会把分支引用缓存两周、且 purge 清不掉 —— gcore 已不用（v7.36 起备源换
 #        fastly.jsdelivr.net）。实测 @master 在 cdn / fastly 上都立刻拿到当前 HEAD，
 #        且 purge 返回 providers {"CF":true,"FY":true}，两条链路都清得动。
@@ -94,6 +97,25 @@ BUNDLE_URL = 'https://blog-static.cnblogs.com/files/blogs/477677/document-theme.
 #        v7.43 起改成拼「内容版本」（?v=7.43），只在发版时变，读者靠一次 ~0.3 KB 的
 #        版本探测（dist/v.json）换代。见 LOADER_FOLLOW 上方那段账。
 #   tag 从此只当里程碑：够得上一个版本节点（v8.0、大改版）时才打；平时 push 就是发布。
+#
+# v7.66：反转回「钉确定版 tag」（作者 2026-11-27 要求）。上面那条规则和现实越走越远：
+#   v7.35 之后一个 tag 都没打、Releases 也是空的，README 却还让人「看 Releases 查新版」，
+#   照文档去找必然扑空；更要紧的是 @master 让作者每 push 一次就改动所有线上站，没有发布
+#   窗口、没有回滚点，误提交当场生效（v7.63 巨型箭头、v7.64 灰屏都吃过版本错位的亏）。
+#   现在的规则：
+#     · 只有「确定版」才打 tag（一批改动最终收敛、验证通过后 git tag <版本号>）。中间的
+#       版本号照常 bump、照常 push master，但不打 tag —— 所以「不必每个版本都打」。
+#     · 链接锚点默认取 git 里**最近一个确定版 tag**（latest_release_tag()，自动推导，
+#       不手写数字）：中间版本重建产物时锚点不变，master 怎么推都不影响已发布线上版本。
+#       定版时 --ref <新tag> 显式切一次。
+#     · MIRROR / FALLBACK / CSS_M / CSS_F / VJSON 五个地址全部钉 @<锚点>，不再用 @master。
+#       tag 是不可变路径：作者之后往 master 推多少东西，已发布线上版本的字节都不变。
+#     · 升级是显式动作：打新 tag + 重新生成页首 + 重贴「页首 HTML 代码」字段。
+#     · --follow-master 是逃生开关：显式生成 @master 链接，给 fork 用户 / 想自动跟随主线的人。
+#       用它的产物不作为正式分发提交，bump --check 会判为不一致。
+#   代价（必须认）：v7.30 起「装一次、字段永远不用再动」的卖点到此为止 —— 每升一版要重贴
+#   页首字段；dist/v.json 也钉在同一 tag 上、恒等于 BOOT，版本探测实际停用（保留代码是为了
+#   --follow-master 形态仍能用）。换来的是「已发布版本不会被作者后续 push 改掉」。
 #
 # 历史（记着别再走回头路）：
 #   · v7.30 之前把某个具体 tag 钉进页首，于是每发一版都得重贴页首，与「装一次就不用再管」
@@ -107,19 +129,39 @@ MIRROR_REPO = 'https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme'
 MIRROR_BACKUP = MIRROR_REPO.replace('//cdn.jsdelivr.net', '//fastly.jsdelivr.net')
 
 
-def mirror_url(ver):
-    """镜像地址：跟随 master 分支。日期参数由页首在运行时拼上，见 HEAD_TOP。"""
-    return '%s@master/dist/document-theme.js' % MIRROR_REPO
+def mirror_url(anchor):
+    """镜像地址：钉在 anchor（最近确定版 tag；--follow-master 时为 master）。
+    ?v= 缓存键仍由页首在运行时拼上，见 LOADER_FOLLOW。"""
+    return '%s@%s/dist/document-theme.js' % (MIRROR_REPO, anchor)
 
 
-def css_url():
-    """样式外链：与 js 同源同版本，同样 @master，版本参数同样运行时拼。"""
-    return '%s@master/css/theme-v7.min.css' % MIRROR_REPO
+def css_url(anchor):
+    """样式外链：与 js 同一个 anchor，换节点就是备源。"""
+    return '%s@%s/css/theme-v7.min.css' % (MIRROR_REPO, anchor)
 
 
-def ver_json_url():
-    """版本探针：40 字节，页首每次进站最多问一次，用来决定「这次该用哪个键」。"""
-    return '%s@master/dist/v.json' % MIRROR_REPO
+def ver_json_url(anchor):
+    """版本探针：与 js/css 同一个 anchor。钉 tag 时它恒等于 BOOT（探测不会换键），
+    保留这段代码是为了 --follow-master 形态仍能自动换代。"""
+    return '%s@%s/dist/v.json' % (MIRROR_REPO, anchor)
+
+
+def latest_release_tag():
+    """最近一个「确定版 tag」—— 链接锚点的单一真源，直接从 git 推导，不手写数字。
+
+    v7.66：这是「不必每个版本都打 tag」能成立的关键。中间版本照常 bump / push master，
+    但只要没打新 tag，这里就一直返回上一个确定版，产物链接不变、线上字节不变。
+    找不到 vN.N 形式的 tag 时返回 None，由 main() 决定是否报错。
+    """
+    import subprocess
+    try:
+        out = subprocess.check_output(
+            ['git', 'tag', '--list', 'v[0-9]*', '--sort=-version:refname'],
+            cwd=ROOT, stderr=subprocess.PIPE).decode('utf-8', 'replace').strip()
+    except Exception:                                            # noqa: BLE001
+        return None
+    tags = [x.strip() for x in out.splitlines() if re.match(r'^v\d+\.\d+$', x.strip())]
+    return tags[0] if tags else None
 
 
 def ver_json(ver):
@@ -724,7 +766,8 @@ window.LS_CONFIG = {
 };'''
 
 
-# 跟随版（@master）的加载段：URL 里拼「内容版本」缓存键（?v=7.43 这种）。
+# 跟随版加载段：URL 里拼「内容版本」缓存键（?v=7.66 这种）。v7.66 起默认钉确定版 tag，
+#   也可用 --follow-master 跟随 @master；两种形态共用这一段，差别只在地址里的 ref。
 #
 # v7.43 改动：键从「到小时的时间戳」换成「内容版本」。为什么换（作者 2026-11-26 指出）：
 #   jsDelivr 对同一 URL 给浏览器 7 天缓存，按小时换键 = 每小时把这 7 天作废一次。
@@ -736,15 +779,20 @@ window.LS_CONFIG = {
 # 首绘；探测到新版本只写 localStorage，**下一次打开页面**才换键。
 # 为什么不在本页就换：本页的脚本已经执行完了，换不了；只换样式会变成「新 CSS 配旧 JS」，
 # 比整页旧一个版本更难看。所以一个会话锁定一个键（sessionStorage），换键只在会话之间。
+#
+# v7.66：默认产物钉在确定版 tag 上，dist/v.json 也取自同一 tag、内容恒等于 BOOT —— 探测
+#   永远认为「没有新版」，等于停用换键（这正是「已发布版本不被后续 push 改动」的一部分）。
+#   代码保留不删，是为了 --follow-master 逃生形态仍能按下面这套自动换代。
 LOADER_FOLLOW = '''<!-- 4) 样式与脚本：标签就是页首的原生写法，地址在这里补「内容版本」缓存键。
      为什么不用「到小时」的时间戳（v7.39~v7.42 的做法）：jsDelivr 对同一 URL 给浏览器
      7 天缓存，按小时换键等于每小时把这 7 天作废一次。实测 CSS 56890 B、JS 128519 B
      （压缩后约 41 KB），回访读者每过一个钟点就要重下一遍，弱网最吃亏。
-     现在按内容版本换：?v=__BOOT__，只在发版时变。读者靠下面那次 ~0.3 KB 的版本探测
-     （dist/v.json）换代；探测到新版本只记下来，下一次进站（新开标签页 / 重开浏览器）
-     才换键 —— 一次阅读里不会出现「新样式配旧脚本」。发版后最迟 1 小时 + 下一次进站
-     生效；急着看就 Ctrl+F5（键只是缓存身份，字节永远是 @master 的最新版）。
-     一次贴好，此后不用再动本字段。
+     现在按内容版本换：?v=__BOOT__，只在发版时变。钉确定版 tag 时 dist/v.json 也钉在
+     同一 tag、恒等于 BOOT，探测不会换键（等于停用；代码保留是为了 --follow-master）；
+     跟随 master 分支时探测到新版本只记下来，下一次进站才换键 —— 一次阅读里不会出现
+     「新样式配旧脚本」。急着看就 Ctrl+F5（键只是缓存身份：钉 tag 时字节永远是那个
+     tag 的快照，跟随分支时才是最新版）。
+     钉 tag 形态下升级要重贴本字段（换 tag）；跟随形态下一次贴好就不用再动。
      · 样式 = 静态 <link>，href 先用 data: 占位（零请求），下面换成真地址；
      · 脚本 = createElement 插入。博客园会把页首里的外部 <script src> 改写成 defer，
        静态标签本来也等不到解析期同步；而写死一个 URL 就会被 7 天缓存钉住。
@@ -836,7 +884,7 @@ LOADER_FOLLOW = '''<!-- 4) 样式与脚本：标签就是页首的原生写法�
 # 钉版（pin）的加载段：地址指向一个**不可变引用**（提交 SHA 或 tag），带 SRI。
 #
 # 为什么钉版与跟随版的加载段必须分开写：
-#   · 跟随版（@master）要拼「内容版本」缓存键，否则浏览器 7 天不换；钉版相反 —— 引用不可变，
+#   · 跟随版（--follow-master）要拼「内容版本」缓存键，否则浏览器 7 天不换；钉版相反 —— 引用不可变，
 #     URL 一个字符都不该变，变了反而丢掉缓存收益；
 #   · 钉版必须带 integrity + crossorigin：SRI 只在 CORS 请求上校验，缺 crossorigin 时
 #     integrity 会被忽略（Chrome 会直接拒绝跨域带 integrity 的请求）；
@@ -1032,16 +1080,17 @@ def read(path):
 
 # ---------- 钉版（pin）：不可变引用 + SRI ----------
 #
-# 为什么要有这一套：跟随 @master 意味着「别人 push 什么，你的站就跑什么」，而且没有完整性
+# 为什么要有这一套：跟随主线（@master / --follow-master）意味着「别人 push 什么，你的站就跑什么」，而且没有完整性
 # 校验。钉版把三个文件钉在一个**不可变引用**上，并给出 sha384 —— 浏览器只应用哈希对得上的
 # 字节。两件事必须一起做：只钉引用不加 integrity，CDN 换内容照样照单全收；只加 integrity
 # 不钉引用，URL 每天变（缓存键），哈希也必须每天重算，没法写死在字段里。
 #
 # 引用的选择：
-#   · tag 可读（@v7.39），但 tag 能被人移动/删除，且本项目「只在大版本打 tag」，手里常常
-#     没有现成的 tag；
-#   · 提交 SHA 不可变、且 push 过就在，jsDelivr 直接支持 @<sha>。所以默认钉 SHA，
-#     想用可读 tag 就 --pin v7.39（前提：那个 tag 真的 push 到 GitHub 了，否则 CDN 404）。
+#   · tag 可读（@v7.66），且 v7.66 起每个确定版都有同名 tag，随手就能用；但 tag 能被人
+#     移动/删除，严格说不是不可变引用；
+#   · 提交 SHA 不可变、且 push 过就在，jsDelivr 直接支持 @<sha>。所以 SRI 钉版默认钉 SHA，
+#     想用可读 tag 就 --pin v7.66（前提：那个 tag 真的 push 到 GitHub 了，否则 CDN 404）。
+#   注意：v7.66 起默认产物已经钉 tag（不带 SRI），这一套是「再要完整性校验」时才用的。
 #
 # 哈希从哪来：本地 git 里的 blob 字节。jsDelivr 对 gh 是**原样吐文件**（不压缩、不重写），
 # 实测 cdn / fastly / git 三处的 sha384 完全一致（v7.39 那份 CSS 与 JS 都验过），所以离线
@@ -1168,7 +1217,10 @@ def pin_loader(pin, gate='2.5'):
                       .replace('__PIN_JS_SRI__', f['js']['sha384']))
 
 
-def build(ver, mode='hosted', pin=None):
+def build(ver, mode='hosted', pin=None, anchor=None):
+    # anchor = 链接锚点（最近确定版 tag / --ref 指定值 / 'master'）。
+    # 形参不要叫 ref —— main() 的 --pin 块里有个同名的局部变量，历史上撞过一次。
+    anchor = anchor or ver
     css = read(os.path.join(ROOT, 'css/theme-v7.min.css')).rstrip()
     if mode == 'inline':
         foot = read(os.path.join(SNIP, 'footer-script-v7.min.html')).strip()
@@ -1211,11 +1263,11 @@ def build(ver, mode='hosted', pin=None):
                         .replace('__HDR__', hdr)
                         .replace('__NOTE__', note)
                         .replace('__HEADLINKS__', links)
-                        .replace('__MIRROR__', mirror_url(ver))
+                        .replace('__MIRROR__', mirror_url(anchor))
                         .replace('__FALLBACK__', fallback)
                         .replace('__CSS_MIRROR__', css_m)
                         .replace('__CSS_FALLBACK__', css_f)
-                        .replace('__VER_JSON__', ver_json_url())
+                        .replace('__VER_JSON__', ver_json_url(anchor))
                         .replace('__BOOT__', ver.lstrip('v'))
                         .replace('__ARC__', ARC_FLAG)
                         .replace('__CFG__', cfg)
@@ -1228,12 +1280,12 @@ def build(ver, mode='hosted', pin=None):
     #     绑了自定义域名的博客用不了；
     #   · 那份文件是手工上传的，同一天查还是 109628 B 的旧包 —— 兜底下来会和用户刚贴的
     #     新 CSS 版本错配，有样式没功能，比干脆没有更难看。
-    generic_fallback = mirror_url(ver).replace('//cdn.jsdelivr.net', '//fastly.jsdelivr.net')
+    generic_fallback = mirror_url(anchor).replace('//cdn.jsdelivr.net', '//fastly.jsdelivr.net')
     # 作者版备源同理走 fastly：blog-static 那份要手工上传，忘了传就会把读者按在旧包上。
-    author_fallback = mirror_url(ver).replace('//cdn.jsdelivr.net', '//fastly.jsdelivr.net')
+    author_fallback = mirror_url(anchor).replace('//cdn.jsdelivr.net', '//fastly.jsdelivr.net')
 
-    # 样式的外链与备源：同一个 @master，换节点就是备源（样式没有手工上传的副本可用）。
-    css_m = css_url()
+    # 样式的外链与备源：同一个 @<anchor>，换节点就是备源（样式没有手工上传的副本可用）。
+    css_m = css_url(anchor)
     css_f = css_m.replace('//cdn.jsdelivr.net', '//fastly.jsdelivr.net')
 
     # 通用版不写 <link rel="icon">：那是作者的头像，别人贴了会把人家站的图标换掉；
@@ -1255,15 +1307,16 @@ def build(ver, mode='hosted', pin=None):
         '页首.html': head_for(
             CFG_GENERIC, generic_fallback,
             hdr='全托管 · 通用版',
-            note='贴到「页首 HTML 代码」字段即可：样式和脚本都从 GitHub 仓库（jsDelivr，跟随 master）加载，'
-                 '不需要上传任何文件。\n'
-                 '     配置留空就用你自己的博客信息；以后升级不用再动任何字段 —— 自动跟随作者最新版。',
+            note='贴到「页首 HTML 代码」字段即可：样式和脚本都从 GitHub 仓库（jsDelivr）的确定版'
+                 ' tag @%s 加载，不需要上传任何文件。\n'
+                 '     配置留空就用你自己的博客信息；升级时把本字段换成新 tag 的那份页首即可，'
+                 '作者往 master 推代码不会改动你正在跑的这一版。' % anchor,
             links=generic_links, css_m=css_m, css_f=css_f, navblock=nav_static_html(None)),
         '页首-我的站.html': head_for(
             CFG_AUTHOR, author_fallback,
             hdr='全托管 · 作者自用',
-            note='带本站品牌 / 头像 / 公告与菜单；主源 cdn、备源 fastly，两个都跟随 master 分支、都能 purge。\n'
-                 '     别人装主题请用「页首.html」，那份不带任何作者信息。',
+            note='带本站品牌 / 头像 / 公告与菜单；主源 cdn、备源 fastly，都钉在 @%s 这个确定版 tag。\n'
+                 '     别人装主题请用「页首.html」，那份不带任何作者信息。' % anchor,
             links=author_links, css_m=css_m, css_f=css_f,
             # 作者站的 nav 是确定的，直接渲染成静态 HTML，跨页过渡才拍得到完整顶栏
             navblock=nav_static_html(parse_nav_block(CFG_AUTHOR))),
@@ -1296,6 +1349,17 @@ def build(ver, mode='hosted', pin=None):
 
     return files
 
+def subprocess_get_tags():
+    """本地 tag 名集合，只用于发版提示，不参与锚点推导。"""
+    import subprocess
+    try:
+        out = subprocess.check_output(['git', 'tag', '--list'], cwd=ROOT,
+                                     stderr=subprocess.PIPE).decode('utf-8', 'replace')
+        return set(x.strip() for x in out.splitlines() if x.strip())
+    except Exception:                                            # noqa: BLE001
+        return set()
+
+
 def main():
     ap = argparse.ArgumentParser(add_help=True)
     ap.add_argument('--out', default=None, help='输出目录，默认 dist/paste/<mode>')
@@ -1309,12 +1373,36 @@ def main():
                     help='钉版：给 REF（tag / 提交 SHA）重新钉一份快照并写入 _dev-tools/pin.json；'
                          '不带参数则沿用已记录的快照。不写本参数时，只要 pin.json 在也会一并生成。')
     ap.add_argument('--no-pin', action='store_true', help='不生成钉版')
+    ap.add_argument('--ref', default=None, metavar='TAG',
+                    help='链接锚点：显式指定确定版 tag（定版时用，如 v7.66）。'
+                         '默认从 git 自动取最近一个 vN.N tag，中间版本不必每次打 tag。')
+    ap.add_argument('--follow-master', action='store_true',
+                    help='逃生开关：链接跟随 @master 分支（v7.65 及以前的旧行为），'
+                         '给 fork 用户 / 想自动跟随主线的人；正式分发不要用本开关。')
     args = ap.parse_args()
 
     ver = TOKEN.search(read(CSS))
     if not ver:
         sys.exit('✗ %s 头部没找到「流苏主题 v7.N」' % CSS)
     ver = ver.group(1)
+
+    # v7.66：链接锚点 = 最近一个确定版 tag（自动推导），只有定版才用 --ref 显式切换。
+    # 变量名用 anchor，避开下面 --pin 块里原有的局部 ref（它表示「钉版引用」，语义不同）。
+    if args.follow_master:
+        anchor = 'master'
+    elif args.ref:
+        anchor = args.ref
+    else:
+        anchor = latest_release_tag()
+        if not anchor:
+            sys.exit('✗ 仓库里没有 vN.N 形式的确定版 tag：'
+                     '先 git tag vX.Y，或用 --ref <tag> 指定，或用 --follow-master')
+    if anchor != 'master' and not args.check:
+        _known = subprocess_get_tags()
+        if anchor not in _known:
+            print('! 提示：@%s 目前还不是本地 tag（定版流程中属正常）。'
+                  '产物分发前必须 git tag %s && git push origin %s，否则 jsDelivr 404。'
+                  % (anchor, anchor, anchor))
 
     pin = load_pin()
     if args.pin is not None:
@@ -1348,7 +1436,7 @@ def main():
                            else os.path.join(DEFAULT_OUT, mode))
         if args.both and args.out:
             out = os.path.join(args.out, mode)
-        files = build(ver, mode, pin if mode == 'hosted' else None)
+        files = build(ver, mode, pin if mode == 'hosted' else None, anchor)
         print('[%s]' % mode)
         for name, text in files.items():
             if name.startswith('pin/'):
@@ -1383,23 +1471,32 @@ def main():
         print('  目录：%s' % out)
 
     if not args.check:
-        print('\n版本：%s' % ver)
+        print('\n版本：%s   链接锚点：@%s%s' % (
+            ver, anchor, '（--follow-master 逃生模式）' if args.follow_master else ''))
         if 'inline' in modes:
             print('零闪版（推荐）：样式贴「页面定制 CSS 代码」，页脚贴「2-页脚.html」，页首贴「1-页首.html」')
         if 'hosted' in modes:
             print('托管版（发给别人）：CSS 字段贴 paste/样式.min.css，'
                   '页首字段贴 paste/页首.html；页脚与公告留空。')
-            print('                   样式和脚本都跟随 @master —— 以后发版两个字段都不用再动。')
+            print('                   样式和脚本都钉在 @%s —— 以后 push master 不会改动这一版。' % anchor)
             print('作者自用：页首改贴 author/页首-我的站.html（带本站品牌/头像/公告），其余同上。')
-            print('镜像 js：%s' % mirror_url(ver))
-            print('镜像 css：%s' % css_url())
-            print('      ↑ @master 跟随分支：push 就是发布，不需要打 tag（大版本才打）')
-            print('      ↑ 换键看 dist/v.json 里的版本号，页首每次进站最多探测一次（1 小时节流）')
-            print('      ↑ push 后清一次边缘缓存，读者才在 1 小时内换代（不清就要等边缘 12 小时过期）：')
-            print('        curl https://purge.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@master/dist/v.json')
+            print('镜像 js：%s' % mirror_url(anchor))
+            print('镜像 css：%s' % css_url(anchor))
+            if args.follow_master:
+                print('      ↑ @master 跟随分支：push 即发布（逃生模式，非正式分发）')
+            else:
+                print('      ↑ @%s 是不可变 tag：先 git tag %s && git push origin %s，CDN 才取得到'
+                      % (anchor, anchor, anchor))
+                print('      ↑ 中间版本只 bump / push master、不打 tag，本链接与线上字节都不变')
+            print('      ↑ 钉 tag 后 dist/v.json 恒等于 BOOT，版本探测不会换键（等于停用）')
+            print('      ↑ 升级 = 打新 tag + --ref <新tag> 重新生成本页首 + 重贴「页首 HTML 代码」字段')
+            print('      ↑ tag 路径首次请求自动回源，通常不用 purge；只有移动过已发布 tag 才需要清：')
+            print('        curl https://purge.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@%s/dist/v.json'
+                  % anchor)
             print('        同法清 dist/document-theme.js、css/theme-v7.min.css')
-            print('        （新版本号的 URL 本来就是一次全新的边缘请求，清 v.json 最要紧 —— 它才是「版本」的来源）')
-            print('备源：fastly.jsdelivr.net（同样 @master，主源挂了自动接管）')
+            print('备源：fastly.jsdelivr.net（同样 @%s，主源挂了自动接管）' % anchor)
+            if args.follow_master:
+                print('! 当前是 --follow-master 逃生模式：链接跟随 @master，产物不要作为正式分发提交')
             print('应急：CDN 全挂时贴 fallback/样式-内联备份.css，页首换回 tag v7.30 那份（内联模式不受影响）')
             print('读字段说明：readable/样式-字段可读版.css（带注释，与 paste 里那份内容等价）')
             if pin:

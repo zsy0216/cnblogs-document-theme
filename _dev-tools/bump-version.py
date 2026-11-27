@@ -146,6 +146,28 @@ def check(found, quiet=False):
         elif not quiet:
             print('✓ %-32s QB_VER=%s' % (path, hits[0]))
 
+    # 链接锚点（v7.66）：正式分发产物的 jsDelivr 地址必须钉在「确定版 tag」上，
+    # 不能残留 @master（那是 --follow-master 逃生形态），也不能一份页首里混两个引用。
+    # 这是发版门禁：误把逃生产物当正式版提交、或忘了 --ref 重建，都会当场拦下。
+    ANCHOR = re.compile(r'jsdelivr\.net/gh/zsy0216/cnblogs-document-theme@([^/\'"\s)]+)')
+    for path in ('dist/paste/页首.html', 'dist/author/页首-我的站.html'):
+        if not os.path.exists(path):
+            print('✗ %-32s 产物不存在（跑一次生成脚本）' % path)
+            ok = False
+            continue
+        text = read(path)
+        anchors = set(ANCHOR.findall(text))
+        has_master = '@master' in text
+        bad_ref = [a for a in anchors if not re.match(r'^v\d+\.\d+$', a)]
+        if has_master:
+            print('✗ %-32s 残留 @master（正式产物应钉确定版 tag）' % path)
+            ok = False
+        elif len(anchors) != 1 or bad_ref:
+            print('✗ %-32s 链接锚点不一致/非法：%s' % (path, sorted(anchors)))
+            ok = False
+        elif not quiet:
+            print('✓ %-32s 链接锚点 @%s' % (path, list(anchors)[0]))
+
     return ok
 
 
@@ -173,6 +195,10 @@ def main():
     ap.add_argument('--check', action='store_true', help='只校验，不改动')
     ap.add_argument('--major', action='store_true', help='主版本 +1（次版本归零），如 6.30 → 7.0')
     ap.add_argument('--no-changelog', action='store_true', help='不写 CHANGELOG')
+    ap.add_argument('--ref', default=None, metavar='TAG',
+                    help='定版链接锚点：透传给 gen-deploy.py（如 --ref v7.66）。'
+                         '省略时 gen-deploy 自动取 git 最近一个确定版 tag；'
+                         '中间版本照常 bump，锚点不动、线上不受影响。')
     args = ap.parse_args()
 
     found = scan()
@@ -187,6 +213,12 @@ def main():
         sys.exit('✗ 新版本号与当前相同（%s），换一个' % ver)
     if not re.match(r'^v\d+\.\d+$', ver):
         sys.exit('✗ 版本号格式应为 7.0 或 v7.0')
+
+    # v7.66：定版时 --ref 就是即将要打的 tag 名，必须与新版本号同名。
+    # 否则 tag=cnblogs@v7.65 里却装着 v7.66 的字节，页脚版本号与 CDN 引用对不上。
+    # 不带 --ref 属「中间版本」：锚点沿用上一个确定版 tag，本次不打 tag、不分发。
+    if args.ref and args.ref.lstrip('v') != ver.lstrip('v'):
+        sys.exit('✗ --ref %s 与新版本号 %s 不一致；定版 tag 必须与版本号同名' % (args.ref, ver))
 
     # 1) 文件头 token
     for p in FILES:
@@ -221,7 +253,10 @@ def main():
     print('— 重建合并托管版 —')
     subprocess.check_call([sys.executable, '_dev-tools/gen-bundle.py'])
     print('— 刷新后台粘贴包 —')
-    subprocess.check_call([sys.executable, '_dev-tools/gen-deploy.py'])
+    deploy_cmd = [sys.executable, '_dev-tools/gen-deploy.py']
+    if args.ref:
+        deploy_cmd += ['--ref', args.ref]
+    subprocess.check_call(deploy_cmd)
 
     # 4) CHANGELOG
     if not args.no_changelog and args.note:

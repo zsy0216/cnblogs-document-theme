@@ -115,10 +115,15 @@ async function open(browser, head) {
     const f = HEAD_GENERIC.match(/var FALLBACK = (?:q\()?'([^']+)'/);
     ck('主源是 jsDelivr', !!m && /jsdelivr\.net/.test(m[1]), m && m[1]);
     ck('备源也是 jsDelivr', !!f && /jsdelivr\.net/.test(f[1]), f && f[1]);
-    /* v7.36 起锚点是分支（@master），不再钉版本号 tag：两个源必须跟同一个引用、同一路径 */
+    /* v7.66 起锚点是「确定版 tag」（@vN.N），不再跟随 master：
+       两个源必须钉同一个 tag、同一路径，且整个通用版页首里不该残留 @master。
+       锚点从产物动态提取，不硬编码版本号 —— 换版不会让本验证自己过期。 */
     const am = m && (m[1].match(/@([\w.-]+)\//) || [])[1];
     const af = f && (f[1].match(/@([\w.-]+)\//) || [])[1];
-    ck('两个源跟随同一个引用（' + am + ' / ' + af + '）', !!am && am === af, [am, af]);
+    ck('两个源钉同一个引用（' + am + ' / ' + af + '）', !!am && am === af, [am, af]);
+    ck('锚点是 vN.N 形式的确定版 tag（不是 master）',
+       !!am && /^v\d+\.\d+$/.test(am), am);
+    ck('通用版页首不残留 @master', !/@master/.test(HEAD_GENERIC), '@master');
     ck('两个源路径一致', !!m && !!f
        && m[1].replace(/^https?:\/\/[^/]+/, '') === f[1].replace(/^https?:\/\/[^/]+/, ''),
        [m && m[1], f && f[1]]);
@@ -187,7 +192,14 @@ async function open(browser, head) {
       /* 防回退：一旦有人把「到小时」的时间戳加回来，这条会先炸 */
       ck(who + ' 不再拼时间戳', !/getHours|getDate\(\) \+ pad/.test(h), 'getHours');
       ck(who + ' 键是 ?v=<版本>', /\+ 'v=' \+ V/.test(h), "+ 'v=' + V");
-      ck(who + ' 有版本探针地址', /@master\/dist\/v\.json/.test(h), 'v.json');
+      /* 探针也钉同一个确定版 tag：五个地址（MIRROR/FALLBACK/CSS_M/CSS_F/VJSON）
+         必须同锚点，否则会出现「js 取 v7.65、探针读 v7.66」的错配。 */
+      const refs = (h.match(/jsdelivr\.net\/gh\/zsy0216\/cnblogs-document-theme@([\w.-]+)\//g) || [])
+        .map((u) => u.match(/@([\w.-]+)\/$/)[1]);
+      ck(who + ' 五个地址同一个确定版 tag', refs.length >= 5
+         && refs.every((x) => x === refs[0]) && /^v\d+\.\d+$/.test(refs[0]), refs);
+      ck(who + ' 有版本探针地址', /@v\d+\.\d+\/dist\/v\.json/.test(h), 'v.json');
+      ck(who + ' 不残留 @master', !/@master/.test(h), '@master');
       ck(who + ' 探测绕过浏览器缓存', /fetch\(VJSON, \{ cache: 'no-store' \}\)/.test(h), 'no-store');
       ck(who + ' 一次会话锁一个键', /sessionStorage/.test(h) && /qb-sess/.test(h), 'qb-sess');
       ck(who + ' 换键只在会话之间（本页不换样式）', !/n\.onload/.test(h), 'n.onload');
