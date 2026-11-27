@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.63 · 2026-11-27 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.64 · 2026-11-27 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.63 · 2026-11-27 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.64 · 2026-11-27 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -3692,6 +3692,21 @@
      （博客园 JS 动态插入的 #blog-sidecolumn）早 100ms 以上，无条件放行就等于
      把「页面先出现、右栏后长出来」放回来 —— 那正是用户说的"抖一下"。 */
   var gateHold = true;
+
+  /* 闸门等待的墙钟预算（v7.64）。settle 里等归档 / 侧栏卡 / 分类名单的上限原本只按
+     「帧数」写（60 / 30 / 30 帧 ≈ 1s / 500ms / 500ms），这个换算只在 60fps 成立。
+     真实文章页实测 rAF 间隔最大到 367ms（长任务、样式注入、园方 XHR 挤在一帧里），
+     30 帧能拖到 4 秒以上 —— 用户看到的「顶栏出来后正文灰着约 5 秒」就是这么来的：
+       顶栏 .qb-nav 不在闸门内（闸门只挡 #home / #top_nav），脚本一执行就出现；
+       #home 却还在 settle 里逐帧等那个永远不来的侧栏卡，帧数上限迟迟耗不尽。
+     三组 pending 只该等有限时间，到点无条件放行，绝不把可见性押在帧率上。 */
+  var HAS_PERF = !!(window.performance && window.performance.now);
+  var nowMs = HAS_PERF ? function () { return window.performance.now(); }
+                       : function () { return Date.now(); };
+  var SETTLE_T0 = null;          /* settle 首次调用的时刻 */
+  var SETTLE_MAX_MS = 1200;      /* 相对首次调用：pending 逐帧等待最多 1.2s */
+  var GATE_ABS_MAX_MS = 1500;    /* 绝对上限：与 CSS 1.5s 纯兜底对齐，JS 不得更晚 */
+
   /* 解锁首帧闸门（css 字段里的 html:not(.qb-ready) #home / #top_nav）。只允许一次。
      用 classList 而不是 className +=：bundle 的样式注入段也在同一个 <html> 上操作，
      拼字符串会写出 "qb-ready qb-ready" 这种重复类名。 */
@@ -3731,13 +3746,23 @@
 
   /* 逐帧等结构齐（最多 12 帧 ≈ 200ms），齐了立即解锁首帧闸门。
      闸门挡着绘制，所以这几帧用户看不到任何东西；一旦齐了整页一次出现。
-     超时或解析结束后无条件解锁，保证不会停留白屏。 */
+     除帧数外还有墙钟 deadline（见下方 SETTLE_MAX_MS / GATE_ABS_MAX_MS）：
+     帧率再低也不会把 qb-ready 拖过 1.5s，超时或解析结束后无条件解锁。 */
   function settle(left, n) {
     /* 这里也要隔离：buildLeft 建目录、syncSide 搬侧栏卡，任何一处抛错都会让
        下面那行 requestAnimationFrame 永远排不上 —— 闸门就再也没人来开。 */
     var ok = false;
     try { ok = sideReady() && buildLeft(); } catch (e) { qbFail('settle.structure', e); }
     if (ok) safe('settle.side', function () { syncSide(left); });
+
+    /* 墙钟 deadline：既限「settle 自身等多久」，也限「从导航起最晚到什么时候」。
+       后者保证脚本被 CDN 拖晚执行时（线上实测 JS 867ms 才到），不会在 1.2s 相对预算
+       之上再叠一段，导致 qb-ready 反而晚于 CSS 那条 1.5s 兜底 —— 那就真「对不上」了。 */
+    var now = nowMs();
+    if (SETTLE_T0 == null) SETTLE_T0 = now;
+    var deadline = SETTLE_T0 + SETTLE_MAX_MS;
+    if (HAS_PERF) deadline = Math.min(deadline, GATE_ABS_MAX_MS);
+    var timedOut = now >= deadline;
 
     var de = document.documentElement;
     var readyToShow = ok || n >= 12 || document.readyState !== 'loading';
@@ -3750,7 +3775,9 @@
        上限不同：侧栏卡约 100ms 就到，给 30 帧（500ms）足够；归档时间线要等月份
        索引 XHR，实测 300~400ms，给 60 帧（1 秒）才稳。有些页面在博客园后台关掉了
        这些侧栏部件，容器永远为空，所以不能用同一个上限死等；
-       unlock 里会顺手解开归档页的预隐藏，退回原生列表。 */
+       unlock 里会顺手解开归档页的预隐藏，退回原生列表。
+       ⚠ 帧数只是 60fps 下的换算，真实页面会掉帧（实测单帧最长 367ms），
+       所以下面另有墙钟 deadline 钳制：到点无论帧数到没到都强制放行。 */
     /* 归档页要等到「时间线壳 + 第一个月的条目」都在位才能放行。
        只判 .qb-archive 存在不够：壳是同步插的，里面每个月的文章是异步 XHR 填的，
        实测壳 600ms 就在、条目 750ms 才齐 —— 中间那一秒用户看到的是骨架和「加载中…」，
@@ -3767,15 +3794,17 @@
     /* 分类名单（列表页的筛选条 / 详情页的分类胶囊）也是一次同源请求。
        只在缓存过期后的第一次访问会挂起，命中缓存是同步的，不会走到这里。
        上限 30 帧（约 500ms）：网络慢就放行，宁可这次少一条分类条，不能让页面干等。 */
-    if ((arcPending && n < 60) || (colPending && n < 30) || (TAXO.pending && n < 30)) {
+    /* 帧数上限只作快速路径；墙钟到点后 pending 一律不再等，直接强制放行。 */
+    if (!timedOut && ((arcPending && n < 60) || (colPending && n < 30) || (TAXO.pending && n < 30))) {
       requestAnimationFrame(function () { settle(left, n + 1); });
       return;
     }
 
-    if (readyToShow) {
-      /* 到这里就是「该显示而且没有 pending」或「已经等到上限」——松闸 */
+    if (readyToShow || timedOut) {
+      /* 「该显示且无 pending」「帧数上限已到」「墙钟超时」三种都在这里松闸。
+         超时那条用 force：即使 sideReady 一直 false（结构没齐），也不再干等。 */
       gateHold = false;
-      unlock();
+      unlock(timedOut);
       return;
     }
     requestAnimationFrame(function () { settle(left, n + 1); });

@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.63 · 2026-11-27 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.64 · 2026-11-27 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -2566,6 +2566,12 @@ return box;
 }
 var unlocked = false;
 var gateHold = true;
+var HAS_PERF = !!(window.performance && window.performance.now);
+var nowMs = HAS_PERF ? function () { return window.performance.now(); }
+: function () { return Date.now(); };
+var SETTLE_T0 = null;
+var SETTLE_MAX_MS = 1200;
+var GATE_ABS_MAX_MS = 1500;
 function unlock(force) {
 if (unlocked || !document.documentElement) return;
 if (gateHold && !force) return;
@@ -2596,6 +2602,11 @@ function settle(left, n) {
 var ok = false;
 try { ok = sideReady() && buildLeft(); } catch (e) { qbFail('settle.structure', e); }
 if (ok) safe('settle.side', function () { syncSide(left); });
+var now = nowMs();
+if (SETTLE_T0 == null) SETTLE_T0 = now;
+var deadline = SETTLE_T0 + SETTLE_MAX_MS;
+if (HAS_PERF) deadline = Math.min(deadline, GATE_ABS_MAX_MS);
+var timedOut = now >= deadline;
 var de = document.documentElement;
 var readyToShow = ok || n >= 12 || document.readyState !== 'loading';
 var arcBox = document.querySelector('.qb-archive');
@@ -2603,13 +2614,13 @@ var arcPending = de.className.indexOf('qb-arc-page') >= 0 &&
 (!arcBox || !arcBox.querySelector('li:not(.qb-arc-tip)'));
 var col = document.getElementById('blog-sidecolumn');
 var colPending = !col || !col.children.length;
-if ((arcPending && n < 60) || (colPending && n < 30) || (TAXO.pending && n < 30)) {
+if (!timedOut && ((arcPending && n < 60) || (colPending && n < 30) || (TAXO.pending && n < 30))) {
 requestAnimationFrame(function () { settle(left, n + 1); });
 return;
 }
-if (readyToShow) {
+if (readyToShow || timedOut) {
 gateHold = false;
-unlock();
+unlock(timedOut);
 return;
 }
 requestAnimationFrame(function () { settle(left, n + 1); });
