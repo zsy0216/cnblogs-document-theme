@@ -418,7 +418,7 @@ async function open(browser, opts = {}) {
   console.log('\n[7] 续读记忆');
   {
     const { ctx, p, errs } = await open(browser, {
-      pos: { y: 1200, t: Date.now(), h: 5000 },
+      pos: { v: 1, t: Date.now(), d: { y: 1200, h: 5000 } },
     });
     await p.waitForTimeout(400);
     const r = await p.evaluate(() => ({
@@ -444,13 +444,13 @@ async function open(browser, opts = {}) {
     await p.waitForTimeout(700);
     const saved = await p.evaluate(() =>
       JSON.parse(localStorage.getItem('qb-pos:/zhangshuaiyin/p/fake.html') || 'null'));
-    truthy('滚动后写入位置记录', saved && saved.y > 800);
+    truthy('滚动后写入位置记录', saved && saved.d && saved.d.y > 800);
     expect('无脚本异常', errs.join('|'), '');
     await ctx.close();
 
     /* 带 #hash 进来是明确跳转，不能被续读抢走 */
     const o = await open(browser, {
-      pos: { y: 1400, t: Date.now(), h: 5000 },
+      pos: { v: 1, t: Date.now(), d: { y: 1400, h: 5000 } },
       hash: '#huanrong',
     });
     await o.p.waitForTimeout(300);

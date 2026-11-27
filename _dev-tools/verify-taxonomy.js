@@ -368,8 +368,8 @@ async function seq(browser) {
     eq('状态记为 fail', a.cats, 'fail');
     eq('不显示分类胶囊', a.cat, 0);
     eq('全部当标签显示', a.tag, 4);
-    ck('写下失败标记', a.keys.some((k) => k.indexOf('qb-cats-fail-v1:') === 0), a.keys);
-    ck('没有写名单缓存', !a.keys.some((k) => k === 'qb-cats-v1:www.cnblogs.com/zhangshuaiyin'), a.keys);
+    ck('写下失败标记', a.keys.some((k) => k.indexOf('qb-cats-fail-v2:') === 0), a.keys);
+    ck('没有写名单缓存', !a.keys.some((k) => k === 'qb-cats-v2:www.cnblogs.com/zhangshuaiyin'), a.keys);
 
     const b = await s.visit(SITE, LIST_HTML);
     eq('1 小时内再进站不再请求', s.state.hits, 1);
@@ -378,7 +378,7 @@ async function seq(browser) {
 
     /* 把标记改成 1 小时零 2 分钟前：到期后应当再试一次 */
     await s.poke(() => {
-      const k = Object.keys(localStorage).find((x) => x.indexOf('qb-cats-fail-v1:') === 0);
+      const k = Object.keys(localStorage).find((x) => x.indexOf('qb-cats-fail-v2:') === 0);
       if (k) localStorage.setItem(k, String(Date.now() - 3720000));
     });
     s.state.mode = 'ok';
@@ -386,8 +386,8 @@ async function seq(browser) {
     eq('到期后再试一次', s.state.hits, 2);
     eq('成功后恢复筛选条', c.bar, 1);
     eq('状态记为 ok', c.cats, 'ok');
-    ck('成功后清掉失败标记', !c.keys.some((k) => k.indexOf('qb-cats-fail-v1:') === 0), c.keys);
-    ck('成功后写入名单缓存', c.keys.some((k) => k === 'qb-cats-v1:www.cnblogs.com/zhangshuaiyin'), c.keys);
+    ck('成功后清掉失败标记', !c.keys.some((k) => k.indexOf('qb-cats-fail-v2:') === 0), c.keys);
+    ck('成功后写入名单缓存', c.keys.some((k) => k === 'qb-cats-v2:www.cnblogs.com/zhangshuaiyin'), c.keys);
 
     /* 200 但解析不出条目：模板改版长这样，也必须算失败 */
     await s.poke(() => Object.keys(localStorage)
@@ -395,8 +395,8 @@ async function seq(browser) {
     s.state.mode = 'empty';
     const d = await s.visit(SITE + 'p/fake.html', POST);
     eq('解析不出条目也算失败', d.cats, 'fail');
-    ck('解析空也要写失败标记', d.keys.some((k) => k.indexOf('qb-cats-fail-v1:') === 0), d.keys);
-    eq('不写空名单缓存', d.keys.filter((k) => k === 'qb-cats-v1:www.cnblogs.com/zhangshuaiyin').length, 0);
+    ck('解析空也要写失败标记', d.keys.some((k) => k.indexOf('qb-cats-fail-v2:') === 0), d.keys);
+    eq('不写空名单缓存', d.keys.filter((k) => k === 'qb-cats-v2:www.cnblogs.com/zhangshuaiyin').length, 0);
 
     ck('全程无未捕获异常', s.state.errs.length === 0, s.state.errs);
     await s.ctx.close();

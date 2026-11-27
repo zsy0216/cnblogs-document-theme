@@ -278,7 +278,7 @@ async function wheel(p, steps, px) {
       try { return JSON.parse(localStorage.getItem('qb-pos:' + location.pathname) || 'null'); }
       catch (_) { return null; }
     });
-    ck('首访滚过之后已写下位置（y=' + (saved && saved.y) + '）', !!saved && saved.y > 1200, saved);
+    ck('首访滚过之后已写下位置（y=' + (saved && saved.d && saved.d.y) + '）', !!saved && !!saved.d && saved.d.y > 1200, saved);
 
     await e.p.reload({ waitUntil: 'load' });
     await e.p.waitForTimeout(900);
