@@ -38,5 +38,15 @@ _tmp_*
 _tmp/
 !_dev-tools/shot-config.js
 
+# 备选安装形态产物：gen-deploy.py --mode inline|hybrid 本地生成，不入库。
+# docs/备选-内联安装.md 要求使用者自行跑脚本生成；真源在 snippets/ + css/，
+# 这两个目录从来不在 git ls-files dist/ 的 10 个正式分发产物里。
+dist/paste/inline/
+dist/paste/hybrid/
+
+# 本地审查草稿：v7.39 基线建议稿（多数条目已在 v7.40~v7.66 实现），
+# 含线上站点信息，仅本地留存做需求溯源，不进公开仓库。
+cnblogs-document-theme-修改建议.md
+
 # 钉版快照清单（记录被钉的不可变引用与 sha384），生成脚本要用，必须入库
 !_dev-tools/pin.json
