@@ -54,6 +54,7 @@
 """
 
 import argparse
+import base64
 import io
 import os
 import re
@@ -738,14 +739,19 @@ window.LS_CONFIG = {
   },
 
   /* 公告（右栏第一张卡）：顶部是名片 —— 圆形头像、名字、一行会打的签名，正文在下面。
-     名片三项留空就按页面推导：头像取 nav.logo、名字取公告里的昵称、没有签名就不显示那一行。
-     想指定就放开下面三行（signs 单条建议 ≤ 20 字，长了会被省略号截断，卡片高度不会变）：
-       avatar: 'https://pic.cnblogs.com/avatar/xxxxxxxx.png',
-       name: '流苏',
-       signs: ['写 Java，也做前端', '这里记排错笔记', '欢迎交流'], */
+     avatar 是内嵌的 data URI（112px 方图，源文件 docs/images/avatar-112.jpg）：
+     不经过图床也不经过 CDN，换头像只需重跑 _dev-tools/make-avatar.py 再重建产物。
+     name 不写 —— 自动取页面里的博客昵称（#profile_block 那个链接的文字）。
+     signs 是签名轮播：逐字打出来 → 停一会儿 → 逐字删掉 → 下一条；单条建议 ≤ 20 字，
+     长了会被省略号截断（卡片高度不变）。只写一条就打完停在那里，不循环。 */
   notice: {
     show: true,
     title: '公告',
+    avatar: '__NOTE_AVATAR__',
+    signs: [
+      '醉后不知天在水，满船清梦压星河',
+      '应是天仙狂醉，乱把白云揉碎'
+    ],
     html: '<p>你好，我是 <b>EP流苏</b></p>'
         + '<p>记录 Java 后端、中间件与工具排错的笔记。<br>多为实践中踩坑后的整理，欢迎交流</p>'
         + '<p class="qb-notice-tip">文章均为个人实践总结，转载请注明出处</p>'
@@ -796,6 +802,30 @@ window.LS_CONFIG = {
         剩下的自动补一个「更多 ›」指向分类页。 */
   // catbar: { mode: 'pick', list: ['后端', '计算机网络', '英语'], hide: ['随笔'], max: 6 }
 };'''
+
+
+# 作者版名片头像：把 docs/images/avatar-112.jpg 转成 data URI 内嵌进页首字段。
+#
+# 为什么不挂图床 / CDN：
+#   · 头像只有 5 KB，同一张图内嵌后与版本锚点、图床防盗链、跨域全都无关，换头像只改一份文件；
+#   · 走外链要多一次请求，还会拖慢首绘（名片头是右栏第一块，最怕等图）；
+#   · 博客园图床的直链带尺寸前缀（t_ 那个），换了图还得改字段，等于每次换头像都重贴一遍。
+# 代价：每个页面多 ~7 KB 的 base64（webp 不可再压，gzip 也压不动 JPEG 的 base64）。
+#   实测 112px / q92 / progressive ≈ 5.4 KB 二进制 → 7.3 KB base64；对一篇 40 KB 的页面是 18%。
+#   56px 的显示尺寸用 112px 图刚好 2x 屏清晰，再大就是浪费流量。
+_NOTE_AVATAR = None
+
+
+def note_avatar():
+    """返回内嵌头像的 data URI；文件不在就直接报错，不要静默出一份没头像的页首。"""
+    global _NOTE_AVATAR
+    if _NOTE_AVATAR is None:
+        p = os.path.join(ROOT, 'docs/images/avatar-112.jpg')
+        if not os.path.exists(p):
+            raise SystemExit('缺少名片头像：%s（用 _dev-tools/make-avatar.py 生成）' % p)
+        with open(p, 'rb') as f:
+            _NOTE_AVATAR = 'data:image/jpeg;base64,' + base64.b64encode(f.read()).decode('ascii')
+    return _NOTE_AVATAR
 
 
 # 跟随版加载段：URL 里拼「内容版本」缓存键（?v=7.66 这种）。v7.66 起默认钉确定版 tag，
@@ -1364,6 +1394,7 @@ def build(ver, mode='hosted', pin=None, anchor=None):
                         .replace('__BOOT__', ver.lstrip('v'))
                         .replace('__ARC__', ARC_FLAG)
                         .replace('__CFG__', cfg)
+                        .replace('__NOTE_AVATAR__', note_avatar())
                         .replace('__NAVBLOCK__', navblock))
 
     # 备源 = 同一 CDN 的另一个节点（fastly.jsdelivr.net）：版本一致、跨域可用。
