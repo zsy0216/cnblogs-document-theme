@@ -114,9 +114,10 @@ async function waitFullSign(p, ms) {
         sign: ((r.querySelector('.qb-note-sign-t') || {}).textContent || ''),
         avBox: av ? Math.round(av.getBoundingClientRect().width) + '×' + Math.round(av.getBoundingClientRect().height) : null,
         imgLoaded: !!(av && av.querySelector('img') && av.querySelector('img').naturalWidth > 0),
-        /* 上留白 = 标题底/卡顶 → 头像顶；下留白 = 签名底 → 卡底，用来核对是否对称 */
+        /* 上留白 = 标题底/卡顶 → 头像顶；下留白 = 签名底 → 卡底，用来核对是否对称。
+           h3 被 display:none（title:false）时它的 rect 全是 0，得退回卡顶算，否则量出 118 这种假数。 */
         gapTop: av ? Math.round(av.getBoundingClientRect().top -
-                (h3 ? h3.getBoundingClientRect().bottom : bb.top)) : null,
+                ((h3 && h3.offsetParent !== null) ? h3.getBoundingClientRect().bottom : bb.top)) : null,
         gapBottom: sg ? Math.round(bb.bottom - sg.getBoundingClientRect().bottom) : null
       };
     });

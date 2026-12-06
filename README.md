@@ -88,7 +88,7 @@ window.LS_CONFIG = {
 | `accent` | `''` | 强调色，如 `#d05ce8`；留空沿用主题 |
 | `dark` | `'auto'` | `auto` 跟随系统 / `on` 默认暗色 / `off` 默认浅色 |
 | `nav` | 按站点自动生成 | 顶栏：`brand` / `home` / `logo` / `links`（`t` 文字、`h` 地址、`b` 新窗口） |
-| `notice` | 后台「公告」原文 | `show` / `title` / `html`（你自己写的 HTML，别填别人给的内容）；`text: false` 只留名片不要正文 |
+| `notice` | 后台「公告」原文 | `show` / `title`（`false` = 无标题）/ `html`（你自己写的 HTML，别填别人给的内容）；`text: false` 只留名片不要正文 |
 | `code` | `{ lineNumbers: true, copy: true }` | 代码块行号与复制按钮 |
 | `catbar` | 全自动 | 列表页顶部分类筛选条 |
 | `archive` | `true` | 归档页聚合成全站时间线 |

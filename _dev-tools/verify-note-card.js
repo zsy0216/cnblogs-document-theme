@@ -15,6 +15,8 @@
  *   J 公告没有正文：不生成折叠块（旧行为不能被名片头带偏）
  *   K 纯名片（text:false）：接管并藏原生、html 配置了也不渲染、头像 64、签名仍 20px
  *   L 纯名片的折叠块：没有正文照建，否则窄屏一张名片都看不到
+ *   M 无标题（title:false）：h3 整行不显示、卡片从头像开始、上下留白对称；
+ *     窄屏折叠头只剩居中箭头，读屏名字靠 aria-label
  *
  * 假页用「页首字段前半段 + 本地 dist」拼，测的是读者那条链路。
  */
@@ -362,6 +364,57 @@ const probe = (sel) => {
     yes('L 纯名片在窄屏仍生成折叠块', !r.missing);
     yes('L 折叠块也走纯名片样式', r.bare);
     eq('L 折叠块头像同为 64', r.avW, 64);
+    await ctx.close();
+  }
+
+  /* M 无标题（v7.72，notice.title:false）：连「公告」两个字也不要，
+     h3 整行藏掉（不是留个空行），卡片从头像开始，上下留白要重新对称。 */
+  {
+    const { ctx, p } = await open(browser,
+      { text: false, title: false, name: '流苏', signs: ['无标题签名'] },
+      { viewport: { width: 1440, height: 900 }, wait: 700 });
+    const s = await p.evaluate(() => {
+      const box = document.getElementById('qb-notice');
+      if (!box) return { missing: true };
+      const h3 = document.querySelector('#sidebar_news h3');
+      const av = box.querySelector('.qb-note-av');
+      const sg = box.querySelector('.qb-note-sign');
+      const bb = box.getBoundingClientRect();
+      return {
+        titleShown: !!h3 && h3.offsetParent !== null,
+        cls: box.className,
+        gapTop: av ? Math.round(av.getBoundingClientRect().top - bb.top) : -1,
+        gapBottom: sg ? Math.round(bb.bottom - sg.getBoundingClientRect().bottom) : -1
+      };
+    });
+    yes('M 建了 #qb-notice（无标题也要接管）', !s.missing);
+    no('M 标题整行不显示（不是留个空行）', s.titleShown);
+    yes('M 带 qb-notice-notitle 标记', /\bqb-notice-notitle\b/.test(s.cls));
+    yes('M 上留白 ≥ 12（卡片不贴边）', s.gapTop >= 12);
+    yes('M 上下留白差 ≤ 4', Math.abs(s.gapTop - s.gapBottom) <= 4);
+    await ctx.close();
+  }
+  /* M 无标题的折叠块：折叠头总得能点，但字没了 —— 只留居中箭头 + aria-label */
+  {
+    const { ctx, p } = await open(browser,
+      { text: false, title: false, name: '流苏', signs: ['无标题签名'] },
+      { viewport: { width: 768, height: 900 }, wait: 700 });
+    const r = await p.evaluate(() => {
+      const f = document.getElementById('qb-notice-fold');
+      if (!f) return { missing: true };
+      const hd = f.querySelector('.qb-notice-fold-hd');
+      return {
+        titleText: (hd.textContent || '').trim(),
+        aria: hd.getAttribute('aria-label'),
+        hh: Math.round(hd.getBoundingClientRect().height),
+        marked: /\bqb-notice-notitle\b/.test(f.className)
+      };
+    });
+    yes('M 无标题时窄屏仍生成折叠块', !r.missing);
+    eq('M 折叠头没有文字', r.titleText, '');
+    eq('M 折叠头用 aria-label 给读屏名字', r.aria, '公告');
+    yes('M 折叠头收紧到 32px 以内', r.hh <= 32);
+    yes('M 折叠块带 notitle 标记', r.marked);
     await ctx.close();
   }
 

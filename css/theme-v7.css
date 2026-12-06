@@ -1,6 +1,6 @@
 /* ============================================================
-   流苏主题 v7.71 · 2026-12-06
-   最近：公告支持只要名片：notice.text:false 时不渲染任何正文、也不搬后台公告字段，卡片只剩头像/名字/签名并上下居中（头像 64px、留白重分配）；窄屏折叠块照建 | 作者站改用纯名片
+   流苏主题 v7.72 · 2026-12-06
+   最近：公告支持无标题：notice.title:false 时 h3 整行藏掉（内联 display:none，CSS 旧了也藏得住），卡片从头像开始，上下留白重分配成 16/14；窄屏折叠头只留居中箭头，读屏靠 aria-label 拿名字；作者站采用 | verify-note-card 加 M 组，58 项
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
    ------------------------------------------------------------
@@ -1323,6 +1323,26 @@ html.qb-arc-page #mainContent .entrylist {
     padding-top: 18px;
     padding-bottom: 18px;
 }
+
+/* ---------- 4.4 无标题（v7.72，notice.title:false） ----------
+   标题那一行（13px 字 + 12px 外边距 + 10px 下内边距 + 一条分隔线，约 36px）
+   连同 h3 一起藏掉，卡片顶从此是头像：不补留白的话上沿会贴着右栏容器边缘，
+   而底部还留着原来的呼吸，整张卡看着往下坠。这里把上下的白重新分一次。
+   只依赖 .qb-notice-notitle 一个类 —— 它是脚本加的，CSS 旧了顶多留白不准，不会露标题。 */
+#qb-notice.qb-notice-notitle { padding-top: 14px; }
+#qb-notice.qb-notice-bare.qb-notice-notitle { padding: 16px 0 14px; }
+/* 纯名片那张的头本来是「顶在标题下面」的，现在上面什么都没有，上下内边距一并归零 */
+#qb-notice.qb-notice-bare.qb-notice-notitle .qb-note-head { padding: 0; }
+/* 侧栏没解析出来、临时挂在右栏面板里那份：面板头已经省了，别再让内容贴边 */
+.qb-panel > #qb-notice.qb-notice-notitle { padding: 4px 2px 6px; }
+
+/* 折叠块：没有字就只留一个居中的箭头。行高压到 30px，
+   既保住「这里有东西可点」，又不至于在正文上方横一条 40px 的空白条。 */
+.qb-notice-fold.qb-notice-notitle .qb-notice-fold-hd {
+    justify-content: center;
+    padding: 7px 14px;
+}
+.qb-notice-fold.qb-notice-notitle .qb-notice-fold-hd svg { margin-left: 0; }
 
 /* 日历 */
 #blog-calendar { padding: 16px; }
