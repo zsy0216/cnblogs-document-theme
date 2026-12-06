@@ -1,6 +1,6 @@
 /* ============================================================
-   流苏主题 v7.72 · 2026-12-06
-   最近：公告支持无标题：notice.title:false 时 h3 整行藏掉（内联 display:none，CSS 旧了也藏得住），卡片从头像开始，上下留白重分配成 16/14；窄屏折叠头只留居中箭头，读屏靠 aria-label 拿名字；作者站采用 | verify-note-card 加 M 组，58 项
+   流苏主题 v7.73 · 2026-12-06
+   最近：名片收尾七处：签名改成「打满→停 3 秒→整句淡出→下一条」并取消逐字回删，首屏静态渲染第一句；光标 2px 同签名色灰、1.2s 呼吸、只在打字时出现；签名 13px 衬线栈 + 正文次级灰，按整句预测量字号（13→11.5）与行数，超长换两行不用省略号；头像回 56px + 双层外环（卡底色 3px + 环 4.5px）；纯名片留白从 34/32 收到 24/19；窄屏折叠头补名字小字 | verify-note-card 加 N/N2 组，78 项
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
    ------------------------------------------------------------
@@ -178,6 +178,12 @@ html { --qb-css: 1 }
     --pre-num:       #7d8590;   /* 代码行号 / 工具条文字；比 GitHub 的 #6e7681 提一档，空行行号也看得清 */
     --pre-hover:     #1c2129;   /* 行 hover，= pre-bg 叠 10% 的 #6e7681 */
     --num:           #66717f;   /* 4.55 / 4.96 —— 目录编号、分类序号、归档日期 */
+    /* 名片签名（v7.73）：比 --meta 深一档，7.5:1 于白卡。它是一句要读的话，
+       不是「日期/篇数」那种辅助信息，用 --meta 会显得像脚注。 */
+    --note-sign:     #4b5563;
+    /* 头像外环：卡底色 3px 间隔 + 这一圈 1.5px。不能用 --line（#ecedf0 在白卡上
+       几乎看不见环），要一档更深才立得住。 */
+    --note-ring:     #cfd5dc;   /* 白卡上 1.55:1 —— 环要看得见，但不能抢头像 */
 }
 
 /* 暗色模式（GitHub Dark 配色；class 同时挂在 html 与 body 上，避免 html 底仍为浅色） */
@@ -200,6 +206,10 @@ body.qb-dark {
     --pre-ink:       #e6edf3;
     --pre-line:      #30363d;
     --num:           #818a94;   /* 4.94 于卡片底 #161b22 —— 达 AA；v7.51~v7.66 的 #6e7681 只有 3.77 */
+    /* 暗色下头像外环要亮于卡底才看得出轮廓：--line #30363d 与 #161b22 只差一点点，
+       换成 #414b57（对卡底 1.9:1，作为非文字图形足够）。 */
+    --note-sign:     #aebac7;   /* 8.8:1 于 #161b22 */
+    --note-ring:     #48525f;   /* #161b22 上 2.3:1 */
     color-scheme:    dark;
 }
 
@@ -1190,11 +1200,13 @@ html.qb-arc-page #mainContent .entrylist {
    克隆时 id 全被抹掉了，用 id 选择器就只对侧栏那份生效。
 
    两条尺寸约束是刻意的，别改着玩：
-     · 头像 56×56 定死，图片只是盖在「首字占位」上的一层。加载失败摘掉 <img>，
-       露出的仍是同一个框 —— 不塌陷、不换尺寸，卡片高度一点不动。
-     · 签名行 height 定死 20px，且 nowrap + 省略号。打字/删字过程中文字量一直在变，
-       一旦允许换行，长句子会在打到一半时把卡片顶高一截。宁可长签名被省略号截断
-       （文档里建议单条 ≤ 20 字），也不让整张卡随打字跳动。 */
+     · 头像 56×56 定死（v7.73 从 64 收回），图片只是盖在「首字占位」上的一层。
+       加载失败摘掉 <img>，露出的仍是同一个框 —— 不塌陷、不换尺寸，卡片高度一点不动。
+       边框在盒子外面画（box-shadow 不占布局）：3px 卡底色间隔 + 1.5px 外环，
+       明暗两套底色下圆边都立得住，也不吃掉卡片里的 56px。
+     · 签名行 height 定死 20px（超长句才切到 40px 双行），且不允许省略号。
+       打字过程中文字量一直在变，一旦让高度跟着内容走，长句子会在打到一半时把卡片顶高一截。
+       v7.73 改成「切句的那一帧就量好字号与行数」，此后打字全程不再变 —— 见 footer 的 fit()。 */
 .qb-note-head {
     display: flex;
     flex-direction: column;
@@ -1209,7 +1221,7 @@ html.qb-arc-page #mainContent .entrylist {
     border-radius: 50%;
     overflow: hidden;
     background: var(--accent-soft);
-    box-shadow: inset 0 0 0 1px var(--line);
+    box-shadow: 0 0 0 3px var(--card), 0 0 0 4.5px var(--note-ring), inset 0 0 0 1px var(--line);
 }
 .qb-note-av-ph {
     position: absolute;
@@ -1247,38 +1259,70 @@ html.qb-arc-page #mainContent .entrylist {
     text-align: center;
     word-break: break-word;
 }
+/* 签名（v7.73）
+   四件事一起改，都是为了「这句诗要能读完、要认得出来」：
+     · 字号 12.5 → 13，颜色 --meta → --note-sign（正文次级色，不是脚注色）；
+     · 字体换衬线：中文落到 Songti SC / 宋体，和全站无衬线拉开层次 —— 名片感来自这里；
+     · 左右各外扩 8px（margin 负值）：侧栏内容宽 184px，13px 的 15 字诗句要 195px，
+       不外扩就得降字号或换行；外扩后可用 200px，正好一行放下，且仍是居中排版；
+     · 去掉 text-overflow: ellipsis。诗句被「…」砍掉是内容损失，宁可降字号（脚本做）
+       或切两行（.qb-note-sign-wrap），也不拿省略号收场。 */
 .qb-note-sign {
+    /* .qb-note-head 是 align-items:center 的 flex 列 —— 不写 stretch 的话，
+       签名这一行按 max-content 定宽，长句子会把卡片顶宽（实测 19 字就能把
+       218px 的卡撑到 252px）。stretch + 左右负 margin 才是「占满内容宽还多半格」。 */
+    align-self: stretch;
     height: 20px;
-    margin: 0 0 12px;
-    font-size: 12.5px;
+    margin: 0 -8px 12px;
+    overflow: hidden;
+    font-family: Georgia, "Songti SC", "Songti SC Regular", "Times New Roman", serif;
+    font-size: 13px;
     line-height: 20px;
-    color: var(--meta);
+    color: var(--note-sign);
+    text-align: center;
 }
+/* 淡出/淡入靠这条 transition 平滑；切句时只改 textContent，不重挂元素 */
 .qb-note-sign-t {
     display: block;
     overflow: hidden;
     white-space: nowrap;
-    text-overflow: ellipsis;
     text-align: center;
+    transition: opacity .24s ease;
 }
-/* 光标：挂在文字后面，不额外占一行；停表时它也就停在那一下 */
+/* 兜底：11.5px 仍放不下（约 35 字以上）才走两行。定高 40 = 2 × 20，
+   切换发生在淡出那一帧，所以读者看不到卡片被顶高的过程。
+   上限仍是两行，第三行硬裁 —— 但绝不显示省略号，不假装「就这么长」。 */
+.qb-note-sign.qb-note-sign-wrap { height: 40px; }
+.qb-note-sign.qb-note-sign-wrap .qb-note-sign-t {
+    height: 40px;
+    white-space: normal;
+    word-break: break-word;
+}
+/* 光标（v7.73）：原来 1px 品红 + 1s 硬切，像页面上掉了个杂点。
+   现在 2px、与签名同色的灰、1.2s 呼吸（不是阶梯闪烁），并且只在打字时出现 ——
+   句子停在那里展示的 3 秒里没有光标，那一行就是一句完整的话。 */
 .qb-note-sign-t::after {
     content: '';
     display: inline-block;
-    width: 1px;
-    height: 1.05em;
-    margin-left: 2px;
-    vertical-align: -0.14em;
-    background: var(--accent);
-    animation: qb-caret 1s steps(1, end) infinite;
+    width: 2px;
+    height: .92em;
+    margin-left: 3px;
+    border-radius: 1px;
+    vertical-align: -.08em;
+    background: var(--note-sign);
+    opacity: 0;
+}
+.qb-note-sign.qb-typing .qb-note-sign-t::after {
+    animation: qb-caret 1.2s ease-in-out infinite;
 }
 @keyframes qb-caret {
-    0%, 49% { opacity: 1 }
-    50%, 100% { opacity: 0 }
+    0%, 100% { opacity: .8 }
+    50%      { opacity: .1 }
 }
 /* 减少动态效果：签名由脚本改成静态第一条（见 SIGN.mount），光标也一并收掉 */
 @media (prefers-reduced-motion: reduce) {
-    .qb-note-sign-t::after { display: none; }
+    .qb-note-sign.qb-typing .qb-note-sign-t::after { animation: none; opacity: 0; }
+    .qb-note-sign-t { transition: none; }
 }
 /* 折叠块里的名片：块本身已有内边距，把头的上边距收掉，别在标题下多空一格 */
 .qb-notice-fold-body .qb-note-head { margin-top: 0; }
@@ -1286,28 +1330,21 @@ html.qb-arc-page #mainContent .entrylist {
 /* ---------- 4.3 纯名片（v7.71，notice.text:false） ----------
    卡片里只剩头像 / 名字 / 签名三样时，「名片头 → 正文」那套节奏会空出一截：
    名片头 12px 下边距 + 容器 18px 内边距 = 一段什么都没有的空白，卡片看着像没填满。
-   这里把留白重新分配成上下对称，并把头像放到 64px —— 没有正文分散注意力，
-   56px 在 222px 宽的卡里撑不住整张卡。
+   这里把留白重新分配，让上下跟邻卡（日历 16px、右栏容器 18px）站在同一档。
 
-   没动的东西（别顺手改）：签名行仍是 20px 定高 + nowrap；头像仍是「首字占位 + 盖一层图」，
+   v7.73 收了两处：头像 64 → 56（56 加上外环视觉直径 65，和原来 64 差不多，
+   但布局只占 56 —— 卡片紧凑一档，签名也多出一行宽）；上下留白由
+   「容器 18 + 自己的 16/14 = 34/32」收到「容器 18 + 0 = 18/18」。
+
+   没动的东西（别顺手改）：签名行仍定高 + 不省略号；头像仍是「首字占位 + 盖一层图」，
    加载失败退回首字、尺寸不变。这两条是 v7.69 立的契约，纯名片模式同样成立。 */
-.qb-notice-bare .qb-note-av {
-    width: 64px;
-    height: 64px;
-}
-.qb-notice-bare .qb-note-av-ph {
-    font-size: 25px;
-}
 .qb-notice-bare .qb-note-name {
-    margin-top: 11px;
+    margin-top: 13px;
     font-size: 15px;
 }
 .qb-notice-bare .qb-note-sign {
+    margin-top: 3px;
     margin-bottom: 0;
-    /* 12px 不是随手写的：右栏内容宽约 186px，签名行又是 nowrap + 省略号，
-       15 个汉字在 13px 下要 195px —— 会截掉最后一个字加省略号。12px 刚好放得下
-       「醉后不知天在水，满船清梦压星河」这类 15~16 字的句子，再长才交给省略号。 */
-    font-size: 12px;
 }
 /* 右栏那份：容器 #sidebar_news 已经有 18px 内边距，这里只补上下的呼吸 */
 #qb-notice.qb-notice-bare {
@@ -1320,8 +1357,8 @@ html.qb-arc-page #mainContent .entrylist {
 /* 折叠块那份：.qb-notice-fold-body 自带 12/14/13 的内边距（窄屏媒体查询内），
    上面那条带 id 的规则影响不到它，这里单独把上下放宽一点，别让名片贴着分隔线 */
 .qb-notice-fold-body.qb-notice-bare {
-    padding-top: 18px;
-    padding-bottom: 18px;
+    padding-top: 16px;
+    padding-bottom: 16px;
 }
 
 /* ---------- 4.4 无标题（v7.72，notice.title:false） ----------
@@ -1330,19 +1367,33 @@ html.qb-arc-page #mainContent .entrylist {
    而底部还留着原来的呼吸，整张卡看着往下坠。这里把上下的白重新分一次。
    只依赖 .qb-notice-notitle 一个类 —— 它是脚本加的，CSS 旧了顶多留白不准，不会露标题。 */
 #qb-notice.qb-notice-notitle { padding-top: 14px; }
-#qb-notice.qb-notice-bare.qb-notice-notitle { padding: 16px 0 14px; }
+/* v7.73：上下留白收到跟邻卡同一档 —— 容器 #sidebar_news 自带 18px，
+   这里再叠 16/14 就成了 34/32，比日历卡（16）松一倍。归零后总留白 18/18。
+   上边单独补 5px：头像那圈外环画在盒子外面（4.5px），视觉上会「吃掉」上面一段白，
+   不补的话头像贴顶、签名离底远，看着整张卡往下坠。 */
+#qb-notice.qb-notice-bare.qb-notice-notitle { padding: 5px 0 0; }
 /* 纯名片那张的头本来是「顶在标题下面」的，现在上面什么都没有，上下内边距一并归零 */
 #qb-notice.qb-notice-bare.qb-notice-notitle .qb-note-head { padding: 0; }
 /* 侧栏没解析出来、临时挂在右栏面板里那份：面板头已经省了，别再让内容贴边 */
 .qb-panel > #qb-notice.qb-notice-notitle { padding: 4px 2px 6px; }
 
-/* 折叠块：没有字就只留一个居中的箭头。行高压到 30px，
-   既保住「这里有东西可点」，又不至于在正文上方横一条 40px 的空白条。 */
+/* 折叠块：标题不要了，但一个只有箭头的条子谁知道是什么 —— 箭头左边补名字小字
+   （13px 常规字重、--meta 灰），读起来是「Ep流苏 ⌄」，点开是这张名片。
+   行高压到 18px、上下 8px，总高 34px，比原来的完整标题行（41px）矮一档。 */
 .qb-notice-fold.qb-notice-notitle .qb-notice-fold-hd {
-    justify-content: center;
-    padding: 7px 14px;
+    justify-content: flex-start;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+    color: var(--meta);
 }
-.qb-notice-fold.qb-notice-notitle .qb-notice-fold-hd svg { margin-left: 0; }
+.qb-notice-fold.qb-notice-notitle .qb-notice-fold-hd span {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
 
 /* 日历 */
 #blog-calendar { padding: 16px; }

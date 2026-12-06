@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.72 · 2026-12-06 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.73 · 2026-12-06 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -17,7 +17,7 @@ while (parts.length && /^博客园$/.test(parts[parts.length - 1])) parts.pop();
 return parts.length ? parts[parts.length - 1] : '';
 })();
 var REPO = 'https://github.com/zsy0216/cnblogs-document-theme';
-var QB_VER = 'v7.72';
+var QB_VER = 'v7.73';
 var NOW = new Date();
 function resolveHref(h) {
 return String(h == null ? '' : h).replace(/\{(ym|y|m)\}/g, function (_, k) {
@@ -347,44 +347,69 @@ head.appendChild(el);
 if (el.textContent !== name) el.textContent = name;
 }
 var SIGN = (function () {
-var TYPE_MS = 68;
-var DEL_MS = 26;
-var HOLD_MS = 2000;
-var GAP_MS = 360;
+var TYPE_MS = 62;
+var HOLD_MS = 3000;
+var FADE_MS = 240;
+var SIZES = [13, 12.5, 12, 11.5];
 var items = [], raf = 0, last = 0, bound = false;
 function reduced() {
 return !!(window.matchMedia &&
 window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 }
-function put(it, txt) {
-if (it.shown === txt) return;
-it.shown = txt;
-it.el.textContent = txt;
+function show(it, txt) {
+if (it.el.textContent !== txt) it.el.textContent = txt;
+}
+function fit(it) {
+var sign = it.sign, t = it.el, avail = sign.clientWidth;
+if (!avail || !it.cur) return false;
+var save = t.textContent;
+sign.classList.remove('qb-note-sign-wrap');
+t.textContent = it.cur;
+var fs = SIZES[SIZES.length - 1], wrap = true;
+for (var k = 0; k < SIZES.length; k++) {
+t.style.fontSize = SIZES[k] + 'px';
+if (t.scrollWidth <= avail) { fs = SIZES[k]; wrap = false; break; }
+}
+t.style.fontSize = fs + 'px';
+if (wrap) sign.classList.add('qb-note-sign-wrap');
+t.textContent = save;
+it.fitted = true;
+return true;
+}
+function startType(it) {
+it.phase = 'type';
+it.t = 0;
+it.n = 0;
+it.sign.classList.add('qb-typing');
+}
+function nextLine(it) {
+it.i = (it.i + 1) % it.lines.length;
+it.cur = it.lines[it.i];
+it.sign.classList.remove('qb-note-sign-wrap');
+it.el.textContent = it.cur;
+fit(it);
+it.el.textContent = '';
+it.el.style.opacity = '1';
+startType(it);
 }
 function step(it, dt) {
 it.t += dt;
-var len = it.cur.length;
-if (it.phase === 'type') {
-var k = Math.min(len, Math.floor(it.t / TYPE_MS));
-if (k > it.n) { it.n = k; put(it, it.cur.slice(0, k)); }
-if (it.n >= len) {
-it.phase = it.lines.length > 1 ? 'hold' : 'done';
+if (it.phase === 'show') {
+if (it.t >= HOLD_MS) {
+it.phase = 'out';
 it.t = 0;
+it.el.style.opacity = '0';
 }
-} else if (it.phase === 'hold') {
-if (it.t >= HOLD_MS) { it.phase = 'del'; it.t = 0; }
-} else if (it.phase === 'del') {
-var keep = Math.max(0, len - Math.floor(it.t / DEL_MS));
-if (keep < it.n) { it.n = keep; put(it, it.cur.slice(0, keep)); }
-if (keep <= 0) { it.phase = 'gap'; it.t = 0; }
-} else if (it.phase === 'gap') {
-if (it.t >= GAP_MS) {
-it.i = (it.i + 1) % it.lines.length;
-it.cur = it.lines[it.i];
-it.n = 0;
-it.phase = 'type';
-it.t = 0;
-put(it, '');
+} else if (it.phase === 'out') {
+if (it.t >= FADE_MS) nextLine(it);
+} else if (it.phase === 'type') {
+var len = it.cur.length;
+var k = Math.min(len, Math.floor(it.t / TYPE_MS));
+if (k > it.n) { it.n = k; show(it, it.cur.slice(0, k)); }
+if (it.n >= len) {
+it.sign.classList.remove('qb-typing');
+if (it.lines.length > 1) { it.phase = 'show'; it.t = 0; }
+else { it.phase = 'done'; }
 }
 }
 }
@@ -393,24 +418,47 @@ raf = 0;
 if (document.hidden || reduced()) return;
 var dt = last ? Math.min(now - last, 120) : 16;
 last = now;
+var live = false;
 for (var i = 0; i < items.length; i++) {
-if (items[i].el.offsetParent === null) continue;
-step(items[i], dt);
+var it = items[i];
+if (it.el.offsetParent === null) continue;
+if (!it.fitted) {
+if (!fit(it) && it.tries++ < 180) live = true;
 }
-raf = requestAnimationFrame(frame);
+if (it.phase === 'done') continue;
+live = true;
+step(it, dt);
+}
+if (live) raf = requestAnimationFrame(frame);
+else last = 0;
 }
 function kick() {
 last = 0;
 if (!raf && !document.hidden && !reduced()) raf = requestAnimationFrame(frame);
 }
 function settle() {
-for (var i = 0; i < items.length; i++) put(items[i], items[i].lines[0]);
+for (var i = 0; i < items.length; i++) {
+var it = items[i];
+it.sign.classList.remove('qb-typing');
+it.el.style.opacity = '1';
+show(it, it.lines[0]);
+it.phase = 'done';
+}
+if (raf) { cancelAnimationFrame(raf); raf = 0; }
+last = 0;
 }
 function restart() {
 for (var i = 0; i < items.length; i++) {
 var it = items[i];
-it.i = 0; it.n = 0; it.t = 0; it.phase = 'type';
-it.cur = it.lines[0]; it.shown = null;
+it.i = 0;
+it.cur = it.lines[0];
+it.n = it.lines[0].length;
+it.t = 0;
+it.fitted = false;
+it.phase = it.lines.length > 1 ? 'show' : 'done';
+it.el.style.opacity = '1';
+it.sign.classList.remove('qb-typing');
+show(it, it.lines[0]);
 }
 kick();
 }
@@ -446,12 +494,19 @@ var el = box.querySelector('.qb-note-sign-t');
 if (!el) return;
 bind();
 var it = {
-el: el, lines: lines, i: 0, n: 0, t: 0,
-phase: 'type', cur: lines[0], shown: null
+sign: box, el: el, lines: lines, i: 0,
+n: lines[0].length,
+t: 0,
+tries: 0,
+phase: lines.length > 1 ? 'show' : 'done',
+cur: lines[0],
+fitted: false
 };
+show(it, lines[0]);
 items.push(it);
-if (reduced()) { put(it, lines[0]); return; }
-kick();
+if (reduced()) return;
+fit(it);
+if (it.phase !== 'done' || !it.fitted) kick();
 }
 return { mount: mount };
 })();
@@ -605,7 +660,8 @@ fold.className += ' qb-notice-notitle';
 sum.setAttribute('aria-label', '公告');
 }
 var span = document.createElement('span');
-if (!noTitle) span.textContent = (CFG.notice && CFG.notice.title) || '公告';
+span.textContent = noTitle ? noticeName(CFG.notice || {})
+: ((CFG.notice && CFG.notice.title) || '公告');
 sum.appendChild(span);
 sum.insertAdjacentHTML('beforeend',
 '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" ' +

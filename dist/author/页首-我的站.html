@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.72 · 页首 HTML（全托管 · 作者自用）
+<!-- 流苏主题 v7.73 · 页首 HTML（全托管 · 作者自用）
      带本站品牌 / 头像 / 公告与菜单；主源 cdn、备源 fastly，都钉在 @v7.72 这个确定版 tag。
      别人装主题请用「页首.html」，那份不带任何作者信息。 -->
 
@@ -68,13 +68,14 @@ window.LS_CONFIG = {
      avatar 是内嵌的 data URI（112px 方图，源文件 docs/images/avatar-112.jpg）：
      不经过图床也不经过 CDN，换头像只需重跑 _dev-tools/make-avatar.py 再重建产物。
      name 不写 —— 自动取页面里的博客昵称（#profile_block 那个链接的文字）。
-     signs 是签名轮播：逐字打出来 → 停一会儿 → 逐字删掉 → 下一条；单条建议 ≤ 20 字，
-     长了会被省略号截断（卡片高度不变）。只写一条就打完停在那里，不循环。
+     signs 是签名轮播（v7.73）：首屏静态显示第一句 → 停 3 秒 → 整句淡出 → 下一句逐字打；
+     取消逐字回删，也不给省略号。单条 ≤ 30 字都放得下（超了先降字号 13→11.5，再超才两行）。
+     只写一条就永远静态，连光标都不出现。
      text: false —— 只要名片，不要任何正文：不写 html、也不把后台「公告」字段搬过来。
      卡片里就上下居中的三样东西（头像 / 名字 / 签名），留白由 .qb-notice-bare 重分配；
      窄屏折叠块照建，不会因为「没正文」被判成空块而消失。
      title: false —— 连「公告」这两个字也不要，h3 整行藏掉，卡片从头像开始（v7.72）；
-     窄屏折叠块还在，只是头变成一个居中的箭头。 */
+     v7.73 起窄屏折叠头在箭头左边补上博客名小字，不再是一个孤零零的箭头。 */
   notice: {
     show: true,
     title: false,
@@ -233,7 +234,7 @@ window.LS_CONFIG = {
      为什么不用「到小时」的时间戳（v7.39~v7.42 的做法）：jsDelivr 对同一 URL 给浏览器
      7 天缓存，按小时换键等于每小时把这 7 天作废一次。实测 CSS 56890 B、JS 128519 B
      （压缩后约 41 KB），回访读者每过一个钟点就要重下一遍，弱网最吃亏。
-     现在按内容版本换：?v=7.72，只在发版时变。钉确定版 tag 时 dist/v.json 也钉在
+     现在按内容版本换：?v=7.73，只在发版时变。钉确定版 tag 时 dist/v.json 也钉在
      同一 tag、恒等于 BOOT，探测不会换键（等于停用；代码保留是为了 follow-master 逃生开关）；
      跟随 master 分支时探测到新版本只记下来，下一次进站才换键 —— 一次阅读里不会出现
      「新样式配旧脚本」。急着看就 Ctrl+F5（键只是缓存身份：钉 tag 时字节永远是那个
@@ -255,7 +256,7 @@ window.LS_CONFIG = {
   var VJSON = 'https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@v7.72/dist/v.json';
   /* 装这段时的版本，只给「从来没有记录过版本」的那一次访问用（第一次进站）。
      之后都以探测到的版本为准，所以这个值过期不影响正确性。 */
-  var BOOT = '7.72';
+  var BOOT = '7.73';
   var K_VER = 'qb-asset-ver', K_SESS = 'qb-sess', K_CHK = 'qb-asset-chk';
   var KEY = 'qb-src-fail', TTL = 3600000, CHK_TTL = 3600000;
   var head = document.head || document.documentElement;

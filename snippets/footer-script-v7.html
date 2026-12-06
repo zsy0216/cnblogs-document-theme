@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.72 · 2026-12-06 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.73 · 2026-12-06 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.72 · 2026-12-06 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.73 · 2026-12-06 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -55,7 +55,7 @@
        · QB_VER 跟着这份脚本一起编译、一起发布：它显示的就是「此刻真正在跑的这一版」。
          反过来，页脚的版本号与页首 ?v= 缓存键对不上时，正好一眼看出 CDN 各层没
          同步 —— 这本身就是版本核对最有用的那一条证据。 */
-  var QB_VER = 'v7.72';
+  var QB_VER = 'v7.73';
 
   /* 归档默认指向「当前年月」：/<app>/p/archive/ 根路径实测 404，必须带年月。
      配置里写死的年月下个月就失效，所以链接支持占位符 —— 见 resolveHref。 */
@@ -133,7 +133,10 @@
            avatar  空 → nav.logo → #profile_block 里的头像 → 名字首字占位
            name    空 → 公告里的昵称 → 博客名
            signs   空 → 不显示签名行（不给空行）
-         写法：signs: ['写代码，也写字', '一句一句来']（字符串数组，单条建议 ≤ 20 字）
+         写法：signs: ['写代码，也写字', '一句一句来']（字符串数组，单条建议 ≤ 30 字）
+         v7.73 起轮播是「打满 → 停 3 秒 → 整句淡出 → 下一条逐字打」，不再逐字回删；
+         首屏直接是第一句全文，动画从第二句才开始。字数超出会先自动降一档字号
+         （13 → 12.5 → 12 → 11.5），再超才换两行 —— 不会用省略号把句子砍掉。
 
          安全提示：html 是你自己写的 HTML，会原样 innerHTML 插进页面，别填别人给的内容。
          渲染前有轻量拦截：含 <script 或 on*= 事件属性（onclick/onerror/onload 等）时
@@ -141,7 +144,10 @@
 
          v7.71 起 text:false = 纯名片：不渲染 html、也不搬博客园「公告」字段，
          卡片里只剩头像 / 名字 / 签名三样，上下居中（.qb-notice-bare 重新分配留白）。
-         注意它必须写在默认值里 —— merge 只认得默认对象已有的键，新键写在这里之外会被丢掉。 */
+         v7.72 起 title:false = 连标题也不要：h3 整行藏掉，卡片从头像开始；
+         窄屏折叠头退成一个名字小字 + 箭头（不再是只剩箭头）。
+         注意它们必须写在默认值里 —— merge 只认得默认对象已有的键，
+         新键写在这里之外会被丢掉（v7.71 就踩过这个坑）。 */
       notice: {
         show: true,
         title: '公告',
@@ -562,55 +568,95 @@
     if (el.textContent !== name) el.textContent = name;
   }
 
-  /* ---------- 签名打字机 ----------
+  /* ---------- 签名轮播 ----------
      一条调度喂多个实例（右栏卡片 + 窄屏折叠块各一份），只挂一个 rAF 循环、一个
-     visibilitychange，不给每个实例各来一套。四条硬要求落在上面：
-       ① 逐字打 → 停 → 逐字删 → 下一条；只有一条时不删，停在完成态（重打同一句没意义）；
-       ② 行高由 CSS 定死（.qb-note-sign 定高 + nowrap + 省略号），打字/删字都不改卡片高度；
-       ③ prefers-reduced-motion 下静态显示第一条，并在设置切换时即时生效；
-       ④ 页面切到后台（document.hidden）立刻停表，回来接着走。
-     另外：元素不可见（折叠块收着、窄屏右栏被 display:none）时冻结在这一条上，
-     展开/回桌面就从原处继续 —— 否则点开时已经跑到第三条中间了。 */
+     visibilitychange，不给每个实例各来一套。六条硬要求落在上面：
+       ① 打满 → 停 3 秒 → 整句淡出 → 下一句逐字打。v7.73 取消了「逐字回删」：
+          删到只剩一两个字的那段空窗，看起来像卡住了 / 像坏了；而且「打一遍再删一遍」
+          等于同一句话读两次，读者等的是下一句，不是看它退场。
+       ② 行高由 CSS 定死（.qb-note-sign 定高，超长才切 40px 双行），字号在切句那一帧
+          就按整句量好（fit），打字全程不再变 —— 卡片高度不会二次跳。
+       ③ 首屏直接是第一句的静态全文，动画从第二句才开始；只有一条签名时永远静态。
+          进站看到的是「一句话」而不是空行或半句。
+       ④ prefers-reduced-motion 下静态显示第一条，并在设置切换时即时生效。
+       ⑤ 页面切到后台（document.hidden）立刻停表，回来接着走。
+       ⑥ 元素不可见（折叠块收着、窄屏右栏被 display:none）时冻结在这一条上，
+          展开/回桌面就从原处继续 —— 否则点开时已经跑到第三条中间了。 */
   var SIGN = (function () {
-    var TYPE_MS = 68;      /* 每字毫秒 */
-    var DEL_MS = 26;       /* 删字更快，观感才像「退格」 */
-    var HOLD_MS = 2000;    /* 整句停住的时间 */
-    var GAP_MS = 360;      /* 删空到打下一条之间的空白 */
+    var TYPE_MS = 62;       /* 每字毫秒 */
+    var HOLD_MS = 3000;     /* 整句停住展示 */
+    var FADE_MS = 240;      /* 淡出/淡入，与 CSS 的 .24s 对齐 */
+    var SIZES = [13, 12.5, 12, 11.5];   /* 放不下就顺次降一档，到 11.5 还超才换两行 */
     var items = [], raf = 0, last = 0, bound = false;
 
     function reduced() {
       return !!(window.matchMedia &&
                 window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     }
-    function put(it, txt) {
-      if (it.shown === txt) return;
-      it.shown = txt;
-      it.el.textContent = txt;
+    function show(it, txt) {
+      if (it.el.textContent !== txt) it.el.textContent = txt;
     }
+
+    /* 按「整句」定字号与行数：先试 13px，放不下逐级降到 11.5，仍放不下才切两行。
+       测量时临时把整句写进 <span> 读 scrollWidth —— 同一帧内同步还原，
+       读者看不到中间态，也不会打断正在打的进度。不可见时（clientWidth=0）跳过，
+       等这个实例第一次可见时由 frame 补一次。 */
+    function fit(it) {
+      var sign = it.sign, t = it.el, avail = sign.clientWidth;
+      if (!avail || !it.cur) return false;
+      var save = t.textContent;
+      sign.classList.remove('qb-note-sign-wrap');
+      t.textContent = it.cur;
+      var fs = SIZES[SIZES.length - 1], wrap = true;
+      for (var k = 0; k < SIZES.length; k++) {
+        t.style.fontSize = SIZES[k] + 'px';
+        if (t.scrollWidth <= avail) { fs = SIZES[k]; wrap = false; break; }
+      }
+      t.style.fontSize = fs + 'px';
+      if (wrap) sign.classList.add('qb-note-sign-wrap');
+      t.textContent = save;
+      it.fitted = true;
+      return true;
+    }
+
+    function startType(it) {
+      it.phase = 'type';
+      it.t = 0;
+      it.n = 0;
+      it.sign.classList.add('qb-typing');
+    }
+
+    /* 换句：先把整句量好（字号/行数定死在 CSS 上），再清空从头打。
+       这两步都发生在淡出之后、淡入之前 —— 读者看到的只有「上一句没了 / 下一句开始长」。 */
+    function nextLine(it) {
+      it.i = (it.i + 1) % it.lines.length;
+      it.cur = it.lines[it.i];
+      it.sign.classList.remove('qb-note-sign-wrap');
+      it.el.textContent = it.cur;
+      fit(it);
+      it.el.textContent = '';
+      it.el.style.opacity = '1';
+      startType(it);
+    }
+
     function step(it, dt) {
       it.t += dt;
-      var len = it.cur.length;
-      if (it.phase === 'type') {
-        var k = Math.min(len, Math.floor(it.t / TYPE_MS));
-        if (k > it.n) { it.n = k; put(it, it.cur.slice(0, k)); }
-        if (it.n >= len) {
-          it.phase = it.lines.length > 1 ? 'hold' : 'done';
+      if (it.phase === 'show') {
+        if (it.t >= HOLD_MS) {
+          it.phase = 'out';
           it.t = 0;
+          it.el.style.opacity = '0';
         }
-      } else if (it.phase === 'hold') {
-        if (it.t >= HOLD_MS) { it.phase = 'del'; it.t = 0; }
-      } else if (it.phase === 'del') {
-        var keep = Math.max(0, len - Math.floor(it.t / DEL_MS));
-        if (keep < it.n) { it.n = keep; put(it, it.cur.slice(0, keep)); }
-        if (keep <= 0) { it.phase = 'gap'; it.t = 0; }
-      } else if (it.phase === 'gap') {
-        if (it.t >= GAP_MS) {
-          it.i = (it.i + 1) % it.lines.length;
-          it.cur = it.lines[it.i];
-          it.n = 0;
-          it.phase = 'type';
-          it.t = 0;
-          put(it, '');
+      } else if (it.phase === 'out') {
+        if (it.t >= FADE_MS) nextLine(it);
+      } else if (it.phase === 'type') {
+        var len = it.cur.length;
+        var k = Math.min(len, Math.floor(it.t / TYPE_MS));
+        if (k > it.n) { it.n = k; show(it, it.cur.slice(0, k)); }
+        if (it.n >= len) {
+          it.sign.classList.remove('qb-typing');
+          if (it.lines.length > 1) { it.phase = 'show'; it.t = 0; }
+          else { it.phase = 'done'; }
         }
       }
     }
@@ -619,24 +665,50 @@
       if (document.hidden || reduced()) return;
       var dt = last ? Math.min(now - last, 120) : 16;
       last = now;
+      var live = false;
       for (var i = 0; i < items.length; i++) {
-        if (items[i].el.offsetParent === null) continue;
-        step(items[i], dt);
+        var it = items[i];
+        if (it.el.offsetParent === null) continue;
+        /* 刚变可见（展开折叠块 / 回到桌面宽度）或上一次量的时候还没上屏：
+           补一次字号测量。量到了就不再重试，量不到最多再等 180 帧（约 3 秒）。 */
+        if (!it.fitted) {
+          if (!fit(it) && it.tries++ < 180) live = true;
+        }
+        if (it.phase === 'done') continue;
+        live = true;
+        step(it, dt);
       }
-      raf = requestAnimationFrame(frame);
+      /* 没有要跑的实例就别空转 rAF：一整页只有一条静态签名时，帧率不该被它占着 */
+      if (live) raf = requestAnimationFrame(frame);
+      else last = 0;
     }
     function kick() {
       last = 0;
       if (!raf && !document.hidden && !reduced()) raf = requestAnimationFrame(frame);
     }
     function settle() {
-      for (var i = 0; i < items.length; i++) put(items[i], items[i].lines[0]);
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        it.sign.classList.remove('qb-typing');
+        it.el.style.opacity = '1';
+        show(it, it.lines[0]);
+        it.phase = 'done';
+      }
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      last = 0;
     }
     function restart() {
       for (var i = 0; i < items.length; i++) {
         var it = items[i];
-        it.i = 0; it.n = 0; it.t = 0; it.phase = 'type';
-        it.cur = it.lines[0]; it.shown = null;
+        it.i = 0;
+        it.cur = it.lines[0];
+        it.n = it.lines[0].length;
+        it.t = 0;
+        it.fitted = false;
+        it.phase = it.lines.length > 1 ? 'show' : 'done';   /* 依然从「整句」开局 */
+        it.el.style.opacity = '1';
+        it.sign.classList.remove('qb-typing');
+        show(it, it.lines[0]);
       }
       kick();
     }
@@ -672,12 +744,22 @@
       if (!el) return;
       bind();
       var it = {
-        el: el, lines: lines, i: 0, n: 0, t: 0,
-        phase: 'type', cur: lines[0], shown: null
+        sign: box, el: el, lines: lines, i: 0,
+        n: lines[0].length,
+        t: 0,
+        tries: 0,
+        /* 首屏就是第一句的静态全文；只有一条时永远停在这里，连光标都不给 */
+        phase: lines.length > 1 ? 'show' : 'done',
+        cur: lines[0],
+        fitted: false
       };
+      show(it, lines[0]);
       items.push(it);
-      if (reduced()) { put(it, lines[0]); return; }
-      kick();
+      if (reduced()) return;
+      /* 这一段常常在页脚解析、侧栏还没上屏时跑：clientWidth = 0 量不了，
+         交给 frame 在它第一次可见时补（下面那个 tries 就是防「一直量不到」空转）。 */
+      fit(it);
+      if (it.phase !== 'done' || !it.fitted) kick();
     }
     return { mount: mount };
   })();
@@ -885,16 +967,18 @@
 
     var sum = document.createElement('summary');
     sum.className = 'qb-notice-fold-hd';
-    /* v7.72：title:false 时这一行不放字，只剩居中一个箭头。
-       <details> 必须有能点的头，但「公告」两个字既然不要了，就别再留一条空横杠 ——
-       无字时靠 aria-label 给读屏一个名字（否则它报的是「按钮」）。 */
+    /* v7.72：title:false 时不再写「公告」两个字。
+       v7.73：但只剩一个箭头读者不知道这条是什么 —— 箭头左边补名字小字（13px 灰），
+       读起来是「Ep流苏 ⌄」，点开是这张名片；aria-label 仍给「公告」，
+       读屏念的是这块的功能，不是重复一遍昵称。 */
     var noTitle = !!(CFG.notice && CFG.notice.title === false);
     if (noTitle) {
       fold.className += ' qb-notice-notitle';
       sum.setAttribute('aria-label', '公告');
     }
     var span = document.createElement('span');
-    if (!noTitle) span.textContent = (CFG.notice && CFG.notice.title) || '公告';
+    span.textContent = noTitle ? noticeName(CFG.notice || {})
+                               : ((CFG.notice && CFG.notice.title) || '公告');
     sum.appendChild(span);
     sum.insertAdjacentHTML('beforeend',
       '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" ' +

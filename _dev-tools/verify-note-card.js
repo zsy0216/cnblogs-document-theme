@@ -49,21 +49,24 @@ const no = (name, got) => ok(name, got, false);
 function sidebar() {
   /* 不预置 #qb-notice：那张卡由脚本自己建 —— 配了 html 建在 #qb-notice，
      没配就只给园方 #blog-news 补名片头。预置一份会把「脚本到底建没建」测没了。 */
-  return `<div id="sideBarMain"><div id="sidebar_news"><h3>公告</h3>
+  /* #sideBar 是真实站点那层壳（CSS 里 display:contents），不能省 ——
+     少了它，#sideBarMain 就不在 #main 的 grid 里，宽度会变成整页宽，
+     「长签名会不会撑宽卡片」「要不要降字号」这类断言就全测不出来了。 */
+  return `<div id="sideBar"><div id="sideBarMain"><div id="sidebar_news"><h3>公告</h3>
 <div id="blog-news" class="sidebar-news">
 <div id="sidebar_news_container">
 <div id="profile_block">昵称：<a href="https://home.cnblogs.com/u/zhangshuaiyin/">Ep流苏</a><br>园龄：8年</div>
 </div></div>
-</div></div>`;
+</div></div></div>`;
 }
 
-const POST = `<div id="main"><div id="mainContent"><div class="forFlow">
+const POST = `<div id="mainContent"><div class="forFlow">
 <div id="post_detail"><div class="post"><h1 class="postTitle"><a id="cb_post_title_url" href="#"><span>标题</span></a></h1>
 <div class="postBody"><div id="cnblogs_post_body"><p>正文段落。</p></div></div></div></div>
-</div></div></div>`;
+</div></div>`;
 
-const LIST = `<div id="main"><div id="mainContent"><div class="forFlow">
-<div class="day"><div class="postTitle"><a href="#">一篇</a></div></div></div></div>`;
+const LIST = `<div id="mainContent"><div class="forFlow">
+<div class="day"><div class="postTitle"><a href="#">一篇</a></div></div></div>`;
 
 function page(cfg, opts) {
   const o = opts || {};
@@ -76,8 +79,10 @@ function page(cfg, opts) {
 <body class="skin-custom"><div id="header"><h1><a id="Header1_HeaderTitle" href="/">Ep 的博客</a></h1></div>
 ${FIELD_PRE}
 ${inject}
+<div id="main">
 ${o.page === 'list' ? LIST : POST}
 ${sidebar()}
+</div>
 </body></html>`;
 }
 
@@ -155,13 +160,15 @@ const probe = (sel) => {
 
   /* B 配置覆盖：两条签名轮播、头像真的加载出来 */
   {
-    const { ctx, p } = await open(browser, { avatar: PX, name: '流苏', signs: ['甲句比较长一些', '乙句'] }, { wait: 300 });
+    const { ctx, p } = await open(browser, { avatar: PX, name: '流苏', signs: ['甲句比较长一些', '乙句也挺长的，多打一会儿'] }, { wait: 300 });
     const s = await p.evaluate(probe, '#qb-notice');
     eq('B 名字用配置值', s.name, '流苏');
     yes('B 配置的头像挂上了', s.hasImg && s.imgLoaded);
     eq('B 首字占位仍是「流」', s.initial, '流');
+    /* v7.73：首屏是静态整句，3 秒后才淡出换句 —— 所以「在推进」要等过停留期再量 */
+    await p.waitForTimeout(3400);
     const t1 = await p.evaluate(probe, '#qb-notice');
-    await p.waitForTimeout(500);
+    await p.waitForTimeout(400);
     const t2 = await p.evaluate(probe, '#qb-notice');
     ok('B 签名在推进（' + JSON.stringify(t1.text) + ' → ' + JSON.stringify(t2.text) + '）',
       t1.text !== t2.text, true);
@@ -172,13 +179,27 @@ const probe = (sel) => {
   {
     const { ctx, p } = await open(browser, { name: '流苏', signs: ['甲句', '乙句'] }, { wait: 300 });
     const seen = new Set();
-    for (let i = 0; i < 40; i++) {
-      seen.add(await p.evaluate(() => (document.querySelector('.qb-note-sign-t') || {}).textContent || ''));
+    const lens = [];
+    const ops = [];
+    for (let i = 0; i < 70; i++) {
+      const st = await p.evaluate(() => {
+        const t = document.querySelector('.qb-note-sign-t');
+        return { s: t ? t.textContent : '', o: t ? t.style.opacity : '', t: !!document.querySelector('.qb-note-sign.qb-typing') };
+      });
+      seen.add(st.s);
+      lens.push((st.s || '').length);
+      ops.push(st.o);
       if (seen.has('乙句')) break;
-      await p.waitForTimeout(250);
+      await p.waitForTimeout(120);
     }
     yes('B2 轮播到第二条（看到「乙句」）', seen.has('乙句'));
-    yes('B2 中途出现过删到半截的状态', [...seen].some((t) => t && t !== '甲句' && t !== '乙句' && t.length < 3));
+    /* v7.73 取消了逐字回删：长度序列里不该出现「变短 → 再变短」且中间还非空的一段 */
+    let deleting = false;
+    for (let i = 0; i + 2 < lens.length; i++) {
+      if (lens[i] > lens[i + 1] && lens[i + 1] > lens[i + 2] && lens[i + 2] > 0) deleting = true;
+    }
+    no('B2 没有逐字回删（' + lens.join(',') + '）', deleting);
+    yes('B2 换句时整句淡出过（opacity 归零）', ops.some((o) => o === '0'));
     await ctx.close();
   }
 
@@ -206,9 +227,9 @@ const probe = (sel) => {
       texts.push((s.text || '').length);
       await p.waitForTimeout(420);
     }
-    yes('D 打字过程中签名行高度始终 20px（实测 ' + hs.join(',') + '）', hs.every((h) => h === 20));
-    yes('D 文字确实在变长（字数 ' + texts.join('→') + '）',
-      texts[0] < texts[texts.length - 1] || texts[0] > 0);
+    yes('D 签名行高度全程恒定（实测 ' + hs.join(',') + '）', hs.every((h) => h === hs[0]));
+    yes('D 超长句切到两行 40px（不是省略号）', hs[0] === 40);
+    yes('D 首屏就是整句（字数 ' + texts.join('→') + '）', texts.every((n) => n === texts[0] && n > 0));
     const card = await p.evaluate(cardH);
     await p.waitForTimeout(500);
     const card2 = await p.evaluate(cardH);
@@ -239,7 +260,21 @@ const probe = (sel) => {
 
   /* G 后台暂停：hidden 时停住，回前台继续 */
   {
-    const { ctx, p } = await open(browser, { name: '流苏', signs: ['一二三四五六七八九十'] }, { wait: 400 });
+    /* v7.73 首屏是静态整句，3 秒后才开始换句 —— 要测「暂停」得先进到打字阶段。
+       句子放到 20 字：3.6 秒时刚打完几个字，后面还有近 1 秒的打字窗口可以冻结。 */
+    const { ctx, p } = await open(browser,
+      { name: '流苏', signs: ['先说一句短的', '一二三四五六七八九十零一二三四五六七八九十'] }, { wait: 300 });
+    /* 不赌第几秒开始打（无头浏览器 rAF 节奏不完全等于真实窗口），直接等它进打字态 */
+    let typingAt = -1;
+    for (let i = 0; i < 60; i++) {
+      const st = await p.evaluate(() => {
+        const s = document.querySelector('.qb-note-sign');
+        const e = s && s.querySelector('.qb-note-sign-t');
+        return { typing: !!s && s.classList.contains('qb-typing'), n: e ? (e.textContent || '').length : 0 };
+      });
+      if (st.typing && st.n > 0 && st.n < 20) { typingAt = st.n; break; }
+      await p.waitForTimeout(150);
+    }
     const before = await p.evaluate(() => (document.querySelector('.qb-note-sign-t') || {}).textContent || '');
     await p.evaluate(() => {
       Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
@@ -256,7 +291,7 @@ const probe = (sel) => {
     await p.waitForTimeout(500);
     const resumed = await p.evaluate(() => (document.querySelector('.qb-note-sign-t') || {}).textContent || '');
     ok('G 回到前台继续（' + JSON.stringify(frozen) + ' → ' + JSON.stringify(resumed) + '）', resumed !== frozen2, true);
-    ok('G 暂停前本来就在打字（' + JSON.stringify(before) + '）', true, true);
+    yes('G 暂停前确实在打字（已打 ' + typingAt + ' 字）', typingAt > 0);
     await ctx.close();
   }
 
@@ -342,7 +377,7 @@ const probe = (sel) => {
     yes('K 带 qb-notice-bare 标记', /\bqb-notice-bare\b/.test(s.cls));
     no('K html 里的正文一个字都没渲染', s.text.indexOf('这段正文不该出现') >= 0);
     yes('K 原生公告被藏掉', s.nativeHidden);
-    eq('K 头像放大到 64', s.avW, 64);
+    eq('K 头像 56（v7.73 从 64 收回，视觉直径由外环补到 65）', s.avW, 56);
     eq('K 签名行仍定高 20px', s.signH, 20);
     await ctx.close();
   }
@@ -363,7 +398,7 @@ const probe = (sel) => {
     });
     yes('L 纯名片在窄屏仍生成折叠块', !r.missing);
     yes('L 折叠块也走纯名片样式', r.bare);
-    eq('L 折叠块头像同为 64', r.avW, 64);
+    eq('L 折叠块头像同为 56', r.avW, 56);
     await ctx.close();
   }
 
@@ -379,19 +414,23 @@ const probe = (sel) => {
       const h3 = document.querySelector('#sidebar_news h3');
       const av = box.querySelector('.qb-note-av');
       const sg = box.querySelector('.qb-note-sign');
-      const bb = box.getBoundingClientRect();
+      /* 留白量到卡片（#sidebar_news）而不是内层壳：18px 是容器的内边距，
+         只量 #qb-notice 会量出 5px，看不出「总留白」到底多少 */
+      const card = document.getElementById('sidebar_news').getBoundingClientRect();
       return {
         titleShown: !!h3 && h3.offsetParent !== null,
         cls: box.className,
-        gapTop: av ? Math.round(av.getBoundingClientRect().top - bb.top) : -1,
-        gapBottom: sg ? Math.round(bb.bottom - sg.getBoundingClientRect().bottom) : -1
+        gapTop: av ? Math.round(av.getBoundingClientRect().top - card.top) : -1,
+        gapBottom: sg ? Math.round(card.bottom - sg.getBoundingClientRect().bottom) : -1
       };
     });
     yes('M 建了 #qb-notice（无标题也要接管）', !s.missing);
     no('M 标题整行不显示（不是留个空行）', s.titleShown);
     yes('M 带 qb-notice-notitle 标记', /\bqb-notice-notitle\b/.test(s.cls));
-    yes('M 上留白 ≥ 12（卡片不贴边）', s.gapTop >= 12);
-    yes('M 上下留白差 ≤ 4', Math.abs(s.gapTop - s.gapBottom) <= 4);
+    /* v7.73：从 34/32 收到 24/19（18 容器 + 5 上补偿；视觉上环吃掉 4.5 后约 19.5/19） */
+    yes('M 上留白收到 26 以内（实测 ' + s.gapTop + '，旧版 34）', s.gapTop > 0 && s.gapTop <= 26);
+    yes('M 下留白收到 22 以内（实测 ' + s.gapBottom + '）', s.gapBottom > 0 && s.gapBottom <= 22);
+    yes('M 上下视觉留白差 ≤ 6（环占 4.5 属预期）', Math.abs(s.gapTop - s.gapBottom) <= 6);
     await ctx.close();
   }
   /* M 无标题的折叠块：折叠头总得能点，但字没了 —— 只留居中箭头 + aria-label */
@@ -411,10 +450,82 @@ const probe = (sel) => {
       };
     });
     yes('M 无标题时窄屏仍生成折叠块', !r.missing);
-    eq('M 折叠头没有文字', r.titleText, '');
+    eq('M 折叠头左侧是名字（v7.73，不是只剩一个箭头）', r.titleText, '流苏');
     eq('M 折叠头用 aria-label 给读屏名字', r.aria, '公告');
-    yes('M 折叠头收紧到 32px 以内', r.hh <= 32);
+    yes('M 折叠头仍比完整标题行矮（' + r.hh + ' ≤ 36）', r.hh <= 36);
     yes('M 折叠块带 notitle 标记', r.marked);
+    await ctx.close();
+  }
+
+  /* N v7.73 观感七条：静态首屏 / 光标 / 字号与衬线 / 头像环 —— 都是「读者第一眼」的东西 */
+  {
+    const { ctx, p } = await open(browser,
+      { text: false, title: false, name: '流苏', signs: ['醉后不知天在水，满船清梦压星河', '应是天仙狂醉，乱把白云揉碎'] },
+      { viewport: { width: 1440, height: 900 }, wait: 260 });
+    const s = await p.evaluate(() => {
+      const box = document.getElementById('qb-notice');
+      const t = box.querySelector('.qb-note-sign-t');
+      const sign = box.querySelector('.qb-note-sign');
+      const av = box.querySelector('.qb-note-av');
+      const cs = getComputedStyle(t);
+      const ca = getComputedStyle(t, '::after');
+      return {
+        full: t.textContent === '醉后不知天在水，满船清梦压星河',
+        typing: sign.classList.contains('qb-typing'),
+        fs: cs.fontSize,
+        ff: cs.fontFamily,
+        color: cs.color,
+        oneLine: t.scrollWidth <= t.clientWidth,
+        avW: Math.round(av.getBoundingClientRect().width),
+        shadow: getComputedStyle(av).boxShadow,
+        caretAnim: ca.animationName
+      };
+    });
+    yes('N 进站即是第一句全文（不是空行 / 半句）', s.full);
+    no('N 停住展示的那几秒没有光标', s.typing);
+    eq('N 停住时光标不闪', s.caretAnim, 'none');
+    eq('N 签名 13px', s.fs, '13px');
+    yes('N 签名用衬线栈（' + s.ff.slice(0, 22) + '…）', /Georgia/.test(s.ff) && /serif/.test(s.ff));
+    eq('N 签名色是正文次级灰（不是 --meta 脚注色）', s.color, 'rgb(75, 85, 99)');
+    yes('N 15 字诗句一行放得下（没有被省略号砍）', s.oneLine);
+    eq('N 头像 56px', s.avW, 56);
+    yes('N 头像双层环：卡底色 3px 间隔 + 外环 4.5px', /0px 0px 0px 3px/.test(s.shadow) && /4\.5px/.test(s.shadow));
+
+    /* 进到打字阶段，量光标本体 */
+    await p.waitForTimeout(3600);
+    const c = await p.evaluate(() => {
+      const t = document.querySelector('#qb-notice .qb-note-sign-t');
+      const sign = document.querySelector('#qb-notice .qb-note-sign');
+      const ca = getComputedStyle(t, '::after');
+      return {
+        typing: sign.classList.contains('qb-typing'),
+        w: ca.width, bg: ca.backgroundColor,
+        anim: ca.animationName, dur: ca.animationDuration
+      };
+    });
+    yes('N 打字阶段光标出现', c.typing);
+    eq('N 光标 2px（旧版 1px 像杂点）', c.w, '2px');
+    eq('N 光标与签名同色（不是品红）', c.bg, 'rgb(75, 85, 99)');
+    eq('N 光标闪烁周期 1.2s（旧版 1s 硬切）', c.dur, '1.2s');
+    eq('N 光标是缓慢呼吸不是阶梯闪', c.anim, 'qb-caret');
+    await ctx.close();
+  }
+
+  /* N2 长签名不砍：19 字自动降一档仍单行；38 字才切两行（D 组已覆盖 40px） */
+  {
+    const { ctx, p } = await open(browser,
+      { text: false, name: '流苏', signs: ['写代码也写字，把复杂的事讲简单，慢慢来'] }, { wait: 500 });
+    const s = await p.evaluate(() => {
+      const t = document.querySelector('#qb-notice .qb-note-sign-t');
+      return {
+        fs: getComputedStyle(t).fontSize,
+        oneLine: t.scrollWidth <= t.clientWidth,
+        text: t.textContent
+      };
+    });
+    eq('N2 19 字自动降到 12px（不是加省略号）', s.fs, '12px');
+    yes('N2 仍是一行', s.oneLine);
+    eq('N2 文本一个字都没少', s.text, '写代码也写字，把复杂的事讲简单，慢慢来');
     await ctx.close();
   }
 
