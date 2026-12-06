@@ -1,6 +1,6 @@
 /* ============================================================
-   流苏主题 v7.73 · 2026-12-06
-   最近：名片收尾七处：签名改成「打满→停 3 秒→整句淡出→下一条」并取消逐字回删，首屏静态渲染第一句；光标 2px 同签名色灰、1.2s 呼吸、只在打字时出现；签名 13px 衬线栈 + 正文次级灰，按整句预测量字号（13→11.5）与行数，超长换两行不用省略号；头像回 56px + 双层外环（卡底色 3px + 环 4.5px）；纯名片留白从 34/32 收到 24/19；窄屏折叠头补名字小字 | verify-note-card 加 N/N2 组，78 项
+   流苏主题 v7.74 · 2026-12-06
+   最近：名片二次收尾（回应作者五条）：签名改为主题紫并换成终端方块光标 —— 实心 ▌ 跟句尾、1s steps(1) 硬闪、打 120ms/字 → 停 1.6s → 删 55ms/字 → 空 350ms 轮播；头像去掉灰外环，改 3px 卡底色间隔 + 淡投影；名字下补 24×2 主题色锚点线（上下各 8px）；名字加 .02em 字距；顶部留白 5→0，整卡 179→164px
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
    ------------------------------------------------------------
@@ -178,12 +178,14 @@ html { --qb-css: 1 }
     --pre-num:       #7d8590;   /* 代码行号 / 工具条文字；比 GitHub 的 #6e7681 提一档，空行行号也看得清 */
     --pre-hover:     #1c2129;   /* 行 hover，= pre-bg 叠 10% 的 #6e7681 */
     --num:           #66717f;   /* 4.55 / 4.96 —— 目录编号、分类序号、归档日期 */
-    /* 名片签名（v7.73）：比 --meta 深一档，7.5:1 于白卡。它是一句要读的话，
-       不是「日期/篇数」那种辅助信息，用 --meta 会显得像脚注。 */
-    --note-sign:     #4b5563;
-    /* 头像外环：卡底色 3px 间隔 + 这一圈 1.5px。不能用 --line（#ecedf0 在白卡上
-       几乎看不见环），要一档更深才立得住。 */
-    --note-ring:     #cfd5dc;   /* 白卡上 1.55:1 —— 环要看得见，但不能抢头像 */
+    /* 名片签名（v7.73 立、v7.74 再深一档）：它是一句要读的话，不是「日期/篇数」
+       那种辅助信息。--meta 太像脚注，v7.73 的 #4b5563 远看仍是一行备注、
+       和名字的主次拉得太开；这里压到 --ink 与 --meta 之间偏上，10.9:1 于白卡。 */
+    --note-sign:     #374151;
+    /* 头像的「托」（v7.74）：v7.73 用 1.5px 灰环描边，白卡上仍发虚、像浮着。
+       改成「3px 卡底色间隔 + 一层很淡的投影」—— 间隔让头像和卡片脱开，
+       投影给它落地的重量。暗色下投影要加重，否则黑上画黑等于没有。 */
+    --note-cast:     0 2px 8px rgba(0, 0, 0, .12);
 }
 
 /* 暗色模式（GitHub Dark 配色；class 同时挂在 html 与 body 上，避免 html 底仍为浅色） */
@@ -206,10 +208,10 @@ body.qb-dark {
     --pre-ink:       #e6edf3;
     --pre-line:      #30363d;
     --num:           #818a94;   /* 4.94 于卡片底 #161b22 —— 达 AA；v7.51~v7.66 的 #6e7681 只有 3.77 */
-    /* 暗色下头像外环要亮于卡底才看得出轮廓：--line #30363d 与 #161b22 只差一点点，
-       换成 #414b57（对卡底 1.9:1，作为非文字图形足够）。 */
-    --note-sign:     #aebac7;   /* 8.8:1 于 #161b22 */
-    --note-ring:     #48525f;   /* #161b22 上 2.3:1 */
+    /* 暗色下「白边」换成卡底色：卡是 #161b22，3px 间隔自然成立，投影要重一档
+       才有同样的落地感（#0d1117 底上 12% 的黑几乎看不见）。 */
+    --note-sign:     #c2ccd8;   /* 12.2:1 于 #161b22 —— 对应浅色那档的「加深」 */
+    --note-cast:     0 2px 8px rgba(0, 0, 0, .45);
     color-scheme:    dark;
 }
 
@@ -281,6 +283,10 @@ body.has-navbar { padding-top: 0 !important; margin-top: 0 !important; }
     clip-path: inset(50%);
     white-space: nowrap;
     border: 0;
+    /* 显式给色：它落在签名行里时会继承 --accent-deep（4.42:1），虽然是 1px 的
+       不可见文本，但对比度门禁按计算样式算，会把它记成「比基线更浅」。
+       固定 --ink 既不影响观感，也不给门禁留噪声。 */
+    color: var(--ink);
 }
 
 /* 清掉博客园默认广告位 */
@@ -1202,8 +1208,9 @@ html.qb-arc-page #mainContent .entrylist {
    两条尺寸约束是刻意的，别改着玩：
      · 头像 56×56 定死（v7.73 从 64 收回），图片只是盖在「首字占位」上的一层。
        加载失败摘掉 <img>，露出的仍是同一个框 —— 不塌陷、不换尺寸，卡片高度一点不动。
-       边框在盒子外面画（box-shadow 不占布局）：3px 卡底色间隔 + 1.5px 外环，
-       明暗两套底色下圆边都立得住，也不吃掉卡片里的 56px。
+       边框在盒子外面画（box-shadow 不占布局）：v7.74 起是「3px 卡底色间隔 + 一层
+       淡投影 + 1px 内描边」—— 间隔负责脱开、投影负责落地、内描边负责圆边不虚，
+       三者都不吃卡片里的 56px。v7.73 的 1.5px 灰环远看仍是「浮在白底上」。
      · 签名行 height 定死 20px（超长句才切到 40px 双行），且不允许省略号。
        打字过程中文字量一直在变，一旦让高度跟着内容走，长句子会在打到一半时把卡片顶高一截。
        v7.73 改成「切句的那一帧就量好字号与行数」，此后打字全程不再变 —— 见 footer 的 fit()。 */
@@ -1221,7 +1228,7 @@ html.qb-arc-page #mainContent .entrylist {
     border-radius: 50%;
     overflow: hidden;
     background: var(--accent-soft);
-    box-shadow: 0 0 0 3px var(--card), 0 0 0 4.5px var(--note-ring), inset 0 0 0 1px var(--line);
+    box-shadow: 0 0 0 3px var(--card), var(--note-cast), inset 0 0 0 1px var(--line);
 }
 .qb-note-av-ph {
     position: absolute;
@@ -1255,6 +1262,9 @@ html.qb-arc-page #mainContent .entrylist {
     font-size: 14px;
     font-weight: 600;
     line-height: 1.4;
+    /* v7.74：中英混排（Ep流苏）默认字距会把拉丁字母挤成一坨，.02em 让标题「挺」起来，
+       又不到「排版强调」的程度 —— 名字仍然是这一列里最重的一行。 */
+    letter-spacing: .02em;
     color: var(--ink);
     text-align: center;
     word-break: break-word;
@@ -1278,7 +1288,10 @@ html.qb-arc-page #mainContent .entrylist {
     font-family: Georgia, "Songti SC", "Songti SC Regular", "Times New Roman", serif;
     font-size: 13px;
     line-height: 20px;
-    color: var(--note-sign);
+    /* v7.74：签名改用主题色（照 liuke-site 那种「品牌色台词」的处理）。
+       浅色下 var(--accent) 只有 3.29:1，13px 小字不达 AA —— 这里取 --accent-deep
+       （4.42:1），肉眼仍是同一支紫，但读得清；暗色的 --accent #58a6ff 本身 6.6:1，直接用。 */
+    color: var(--accent-deep);
     text-align: center;
 }
 /* 淡出/淡入靠这条 transition 平滑；切句时只改 textContent，不重挂元素 */
@@ -1298,26 +1311,30 @@ html.qb-arc-page #mainContent .entrylist {
     white-space: normal;
     word-break: break-word;
 }
-/* 光标（v7.73）：原来 1px 品红 + 1s 硬切，像页面上掉了个杂点。
-   现在 2px、与签名同色的灰、1.2s 呼吸（不是阶梯闪烁），并且只在打字时出现 ——
-   句子停在那里展示的 3 秒里没有光标，那一行就是一句完整的话。 */
+/* 光标（v7.74）：照 liuke-site 首页那种「终端方块」——
+   实心方块字符 ▌ 跟在句尾，主题色，1s steps(1) 硬闪（50% 时整块消失），
+   替换 v7.73 那条 2px 灰竖线（当时是为了不显杂点，但读者读不出「在打字」）。
+   宽度压成 0 是关键：▌ 是正文字符，按常规 inline 排版会把 15 字诗句挤到换行、
+   逼 fit() 降到 12.5px；width:0 + overflow:visible 让它「画在文字右边但不占宽」，
+   签名字号与断行都保持 v7.73 的样子。 */
 .qb-note-sign-t::after {
-    content: '';
+    content: '▌';
     display: inline-block;
-    width: 2px;
-    height: .92em;
-    margin-left: 3px;
-    border-radius: 1px;
-    vertical-align: -.08em;
-    background: var(--note-sign);
+    width: 0;
+    overflow: visible;
+    color: var(--accent);
     opacity: 0;
 }
 .qb-note-sign.qb-typing .qb-note-sign-t::after {
-    animation: qb-caret 1.2s ease-in-out infinite;
+    animation: qb-caret 1s steps(1) infinite;
 }
+/* fit() 量字号的那一帧摘掉方块：它 width:0 不占排版宽度，但溢出部分会计进
+   scrollWidth，15 字那行会被误判「放不下」而白降一档（实测 13 → 12.5）。 */
+.qb-note-sign.qb-measuring .qb-note-sign-t::after { content: none; }
+/* steps(1)：整块亮 → 整块灭，不做淡入淡出，这才是终端的闪法 */
 @keyframes qb-caret {
-    0%, 100% { opacity: .8 }
-    50%      { opacity: .1 }
+    0%, 100% { opacity: 1 }
+    50%      { opacity: 0 }
 }
 /* 减少动态效果：签名由脚本改成静态第一条（见 SIGN.mount），光标也一并收掉 */
 @media (prefers-reduced-motion: reduce) {
@@ -1342,8 +1359,21 @@ html.qb-arc-page #mainContent .entrylist {
     margin-top: 13px;
     font-size: 15px;
 }
+/* v7.74：名字与签名之间补一个锚点 —— 24×2 的主题色短线。
+   三段平铺（头像 → 名字 → 签名）视线一路滑到底、没有落点；这一笔把名字「钉」
+   在中间，也是整张卡设计感的来源。上下各 8px：名字底线到线、线到签名。
+   只给纯名片（bare）加：有正文的公告卡里名片头只是开头，加线会把正文推低一档。 */
+.qb-notice-bare .qb-note-name::after {
+    content: '';
+    display: block;
+    width: 24px;
+    height: 2px;
+    margin: 8px auto 0;
+    border-radius: 1px;
+    background: var(--accent);
+}
 .qb-notice-bare .qb-note-sign {
-    margin-top: 3px;
+    margin-top: 8px;
     margin-bottom: 0;
 }
 /* 右栏那份：容器 #sidebar_news 已经有 18px 内边距，这里只补上下的呼吸 */
@@ -1369,9 +1399,9 @@ html.qb-arc-page #mainContent .entrylist {
 #qb-notice.qb-notice-notitle { padding-top: 14px; }
 /* v7.73：上下留白收到跟邻卡同一档 —— 容器 #sidebar_news 自带 18px，
    这里再叠 16/14 就成了 34/32，比日历卡（16）松一倍。归零后总留白 18/18。
-   上边单独补 5px：头像那圈外环画在盒子外面（4.5px），视觉上会「吃掉」上面一段白，
-   不补的话头像贴顶、签名离底远，看着整张卡往下坠。 */
-#qb-notice.qb-notice-bare.qb-notice-notitle { padding: 5px 0 0; }
+   v7.74：那 5px 补偿随灰外环一起退役 —— 头像改成「卡底色间隔 + 投影」后，
+   盒子外只剩 3px 间隔，不再吃掉上面的白；顶部归零，卡顶就是头像顶。 */
+#qb-notice.qb-notice-bare.qb-notice-notitle { padding: 0; }
 /* 纯名片那张的头本来是「顶在标题下面」的，现在上面什么都没有，上下内边距一并归零 */
 #qb-notice.qb-notice-bare.qb-notice-notitle .qb-note-head { padding: 0; }
 /* 侧栏没解析出来、临时挂在右栏面板里那份：面板头已经省了，别再让内容贴边 */

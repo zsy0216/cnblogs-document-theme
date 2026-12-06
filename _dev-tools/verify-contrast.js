@@ -55,6 +55,15 @@ const EXEMPT = [
   '.qb-arc-ytotal',          // 「N 篇」胶囊本身是 meta on --bg，会正常通过；留名字便于排查
 ];
 
+/* 伪元素豁免：只跳过指定伪元素，不连带跳过宿主元素的正文。
+   目前只有一条 —— 签名行末尾的方块光标。
+   v7.74 按 liuke-site 的做法把它做成 ▌ 字符、跟 --accent，白底 3.29:1；
+   光标是「正在打字」的指示符、不是可读文本，按 WCAG 1.4.11 非文本对比度 3:1
+   判合格。要它过 4.5 就只能放弃 --accent（用户明确要求主题色），不值得。 */
+const PSEUDO_EXEMPT = [
+  { sel: '.qb-note-sign-t', ps: '::after', why: '方块光标（装饰性指示符，3:1）' },
+];
+
 function baseCSS() {
   if (ONLY_NOW) return null;
   try {
@@ -65,7 +74,9 @@ function baseCSS() {
 }
 
 /* 页面里跑的采集器。返回每个可见文本元素的实际前景/背景与比值。 */
-const COLLECT = (exempt) => {
+const COLLECT = (arg) => {
+  const exempt = (arg && arg.exempt) || [];
+  const pex = (arg && arg.pex) || [];
   const parse = (s) => {
     const m = /rgba?\(([^)]+)\)/.exec(s);
     if (!m) return null;
@@ -174,6 +185,7 @@ const COLLECT = (exempt) => {
   document.querySelectorAll('*').forEach((el) => {
     if (!el.getClientRects().length || skipped(el)) return;
     ['::before', '::after'].forEach((ps) => {
+      if (pex.some((e) => e.ps === ps && el.matches(e.sel))) return;
       const cs = getComputedStyle(el, ps);
       const c = cs.content;
       if (!c || c === 'none' || c === 'normal' || c === '""' || c === "''") return;
@@ -309,9 +321,9 @@ async function applyCSS(page, css) {
       let now = null;
       if (BASE) {
         await applyCSS(page, BASE);
-        before = await page.evaluate(COLLECT, EXEMPT);
+        before = await page.evaluate(COLLECT, { exempt: EXEMPT, pex: PSEUDO_EXEMPT });
         await applyCSS(page, NOW);
-        now = await page.evaluate(COLLECT, EXEMPT);
+        now = await page.evaluate(COLLECT, { exempt: EXEMPT, pex: PSEUDO_EXEMPT });
         const bv = before.failsVar.length;
         console.log(`  由 --meta/--num 着色的小字：基线 ${bv} 处不达标 → 现在 ${now.failsVar.length} 处` +
           `（全部文本不达标 ${before.fails.length} → ${now.fails.length}）`);
@@ -319,7 +331,7 @@ async function applyCSS(page, css) {
           `　→ ${now.worst[0] ? now.worst[0].ratio + ':1（' + now.worst[0].sel + '）' : '—'}`);
       } else {
         await applyCSS(page, NOW);
-        now = await page.evaluate(COLLECT, EXEMPT);
+        now = await page.evaluate(COLLECT, { exempt: EXEMPT, pex: PSEUDO_EXEMPT });
         console.log(`  共 ${now.total} 处文本，最低 ${now.worst[0] ? now.worst[0].ratio : '—'}:1`);
       }
 

@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.73 · 2026-12-06 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.74 · 2026-12-06 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.73 · 2026-12-06 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.74 · 2026-12-06 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -55,7 +55,7 @@
        · QB_VER 跟着这份脚本一起编译、一起发布：它显示的就是「此刻真正在跑的这一版」。
          反过来，页脚的版本号与页首 ?v= 缓存键对不上时，正好一眼看出 CDN 各层没
          同步 —— 这本身就是版本核对最有用的那一条证据。 */
-  var QB_VER = 'v7.73';
+  var QB_VER = 'v7.74';
 
   /* 归档默认指向「当前年月」：/<app>/p/archive/ 根路径实测 404，必须带年月。
      配置里写死的年月下个月就失效，所以链接支持占位符 —— 见 resolveHref。 */
@@ -571,9 +571,10 @@
   /* ---------- 签名轮播 ----------
      一条调度喂多个实例（右栏卡片 + 窄屏折叠块各一份），只挂一个 rAF 循环、一个
      visibilitychange，不给每个实例各来一套。六条硬要求落在上面：
-       ① 打满 → 停 3 秒 → 整句淡出 → 下一句逐字打。v7.73 取消了「逐字回删」：
-          删到只剩一两个字的那段空窗，看起来像卡住了 / 像坏了；而且「打一遍再删一遍」
-          等于同一句话读两次，读者等的是下一句，不是看它退场。
+       ① 逐字打（120ms/字）→ 停 1.6 秒 → 逐字删（55ms/字）→ 空 350ms → 下一句。
+          v7.73 曾用「整句淡出」取代逐字回删，理由是删到只剩一两个字时像卡住；
+          v7.74 按 liuke-site 首页的终端节奏改回来：删除比打字快一档（55 vs 120），
+          加上末尾那颗常闪的方块光标，「在删」是明确的动作，不再像故障。
        ② 行高由 CSS 定死（.qb-note-sign 定高，超长才切 40px 双行），字号在切句那一帧
           就按整句量好（fit），打字全程不再变 —— 卡片高度不会二次跳。
        ③ 首屏直接是第一句的静态全文，动画从第二句才开始；只有一条签名时永远静态。
@@ -583,9 +584,13 @@
        ⑥ 元素不可见（折叠块收着、窄屏右栏被 display:none）时冻结在这一条上，
           展开/回桌面就从原处继续 —— 否则点开时已经跑到第三条中间了。 */
   var SIGN = (function () {
-    var TYPE_MS = 62;       /* 每字毫秒 */
-    var HOLD_MS = 3000;     /* 整句停住展示 */
-    var FADE_MS = 240;      /* 淡出/淡入，与 CSS 的 .24s 对齐 */
+    /* v7.74：节奏照 liuke-site 首页 —— 逐字打 / 停 / 逐字删 / 空一拍 / 下一句。
+       比 v7.73 的「打满 → 淡出 → 淡入」多一段删除：淡出会让「删到一半突然消失」，
+       有了逐字删除，淡出反而多余，所以 out 阶段整个删掉，opacity 不再参与。 */
+    var TYPE_MS = 120;      /* 每字毫秒（打字） */
+    var HOLD_MS = 1600;     /* 整句停住展示 */
+    var DEL_MS = 55;        /* 每字毫秒（删除，比打字快一档才不拖沓） */
+    var GAP_MS = 350;       /* 删空后到下一句开打的空拍 */
     var SIZES = [13, 12.5, 12, 11.5];   /* 放不下就顺次降一档，到 11.5 还超才换两行 */
     var items = [], raf = 0, last = 0, bound = false;
 
@@ -606,6 +611,7 @@
       if (!avail || !it.cur) return false;
       var save = t.textContent;
       sign.classList.remove('qb-note-sign-wrap');
+      sign.classList.add('qb-measuring');   /* 摘掉方块光标再量，见 CSS 里那条注释 */
       t.textContent = it.cur;
       var fs = SIZES[SIZES.length - 1], wrap = true;
       for (var k = 0; k < SIZES.length; k++) {
@@ -615,19 +621,13 @@
       t.style.fontSize = fs + 'px';
       if (wrap) sign.classList.add('qb-note-sign-wrap');
       t.textContent = save;
+      sign.classList.remove('qb-measuring');
       it.fitted = true;
       return true;
     }
 
-    function startType(it) {
-      it.phase = 'type';
-      it.t = 0;
-      it.n = 0;
-      it.sign.classList.add('qb-typing');
-    }
-
     /* 换句：先把整句量好（字号/行数定死在 CSS 上），再清空从头打。
-       这两步都发生在淡出之后、淡入之前 —— 读者看到的只有「上一句没了 / 下一句开始长」。 */
+       光标不跟着句子消失 —— 终端里删完最后一个字，方块还停在行首闪。 */
     function nextLine(it) {
       it.i = (it.i + 1) % it.lines.length;
       it.cur = it.lines[it.i];
@@ -635,29 +635,28 @@
       it.el.textContent = it.cur;
       fit(it);
       it.el.textContent = '';
-      it.el.style.opacity = '1';
-      startType(it);
+      it.n = 0;
+      it.phase = 'type';
+      it.t = 0;
     }
 
     function step(it, dt) {
       it.t += dt;
       if (it.phase === 'show') {
-        if (it.t >= HOLD_MS) {
-          it.phase = 'out';
-          it.t = 0;
-          it.el.style.opacity = '0';
-        }
-      } else if (it.phase === 'out') {
-        if (it.t >= FADE_MS) nextLine(it);
+        if (it.t >= HOLD_MS) { it.phase = 'del'; it.t = 0; }
+      } else if (it.phase === 'del') {
+        var full = it.cur.length;
+        var left = full - Math.floor(it.t / DEL_MS);
+        if (left < 0) left = 0;
+        if (left < it.n) { it.n = left; show(it, it.cur.slice(0, left)); }
+        if (it.n <= 0) { it.phase = 'gap'; it.t = 0; }
+      } else if (it.phase === 'gap') {
+        if (it.t >= GAP_MS) nextLine(it);
       } else if (it.phase === 'type') {
         var len = it.cur.length;
         var k = Math.min(len, Math.floor(it.t / TYPE_MS));
         if (k > it.n) { it.n = k; show(it, it.cur.slice(0, k)); }
-        if (it.n >= len) {
-          it.sign.classList.remove('qb-typing');
-          if (it.lines.length > 1) { it.phase = 'show'; it.t = 0; }
-          else { it.phase = 'done'; }
-        }
+        if (it.n >= len) { it.phase = 'show'; it.t = 0; }
       }
     }
     function frame(now) {
@@ -708,6 +707,7 @@
         it.phase = it.lines.length > 1 ? 'show' : 'done';   /* 依然从「整句」开局 */
         it.el.style.opacity = '1';
         it.sign.classList.remove('qb-typing');
+        if (it.lines.length > 1) it.sign.classList.add('qb-typing');
         show(it, it.lines[0]);
       }
       kick();
@@ -756,6 +756,10 @@
       show(it, lines[0]);
       items.push(it);
       if (reduced()) return;
+      /* v7.74：方块光标常驻 —— 用 qb-typing 当「这条有光标」的开关，
+         打 / 停 / 删 / 空拍四段都不摘，读者才不会觉得光标一闪一没是坏了。
+         单句时 phase=done、不挂这个类，整条就是一句静态的话。 */
+      if (lines.length > 1) it.sign.classList.add('qb-typing');
       /* 这一段常常在页脚解析、侧栏还没上屏时跑：clientWidth = 0 量不了，
          交给 frame 在它第一次可见时补（下面那个 tries 就是防「一直量不到」空转）。 */
       fit(it);

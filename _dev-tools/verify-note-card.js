@@ -177,7 +177,9 @@ const probe = (sel) => {
 
   /* B2 轮播到第二条：打完第一条 → 停 → 删 → 打第二条 */
   {
-    const { ctx, p } = await open(browser, { name: '流苏', signs: ['甲句', '乙句'] }, { wait: 300 });
+    /* 首句给到 8 字：删除是 55ms/字，8 字要 440ms，120ms 的采样才抓得到
+       「非空递减」的中间帧；用 2 字的短句会从 2 直接跳到 0，看着像整句消失。 */
+    const { ctx, p } = await open(browser, { name: '流苏', signs: ['甲乙丙丁戊己庚辛', '乙句'] }, { wait: 300 });
     const seen = new Set();
     const lens = [];
     const ops = [];
@@ -193,13 +195,15 @@ const probe = (sel) => {
       await p.waitForTimeout(120);
     }
     yes('B2 轮播到第二条（看到「乙句」）', seen.has('乙句'));
-    /* v7.73 取消了逐字回删：长度序列里不该出现「变短 → 再变短」且中间还非空的一段 */
+    /* v7.74 改成 liuke-site 那种终端节奏：打 → 停 → 逐字删 → 空一拍 → 下一句。
+       长度序列里必然出现「变短」，而且中间那几帧是非空的（一个字一个字退）。 */
     let deleting = false;
-    for (let i = 0; i + 2 < lens.length; i++) {
-      if (lens[i] > lens[i + 1] && lens[i + 1] > lens[i + 2] && lens[i + 2] > 0) deleting = true;
+    for (let i = 0; i + 1 < lens.length; i++) {
+      if (lens[i] > lens[i + 1] && lens[i + 1] > 0) deleting = true;
     }
-    no('B2 没有逐字回删（' + lens.join(',') + '）', deleting);
-    yes('B2 换句时整句淡出过（opacity 归零）', ops.some((o) => o === '0'));
+    yes('B2 有逐字回删（' + lens.join(',') + '）', deleting);
+    /* 逐字删之后不再需要整句淡出 —— 淡出会造成「删到一半突然消失」 */
+    no('B2 换句不再整句淡出（v7.74 改逐字删）', ops.some((o) => o === '0'));
     await ctx.close();
   }
 
@@ -264,16 +268,19 @@ const probe = (sel) => {
        句子放到 20 字：3.6 秒时刚打完几个字，后面还有近 1 秒的打字窗口可以冻结。 */
     const { ctx, p } = await open(browser,
       { name: '流苏', signs: ['先说一句短的', '一二三四五六七八九十零一二三四五六七八九十'] }, { wait: 300 });
-    /* 不赌第几秒开始打（无头浏览器 rAF 节奏不完全等于真实窗口），直接等它进打字态 */
+    /* 不赌第几秒开始打（无头浏览器 rAF 节奏不完全等于真实窗口）。
+       v7.74 起 .qb-typing 是「这条有光标」的常驻开关，不能拿它判打字 ——
+       改成看文本长度有没有在增长。 */
     let typingAt = -1;
+    const lenNow = () => p.evaluate(() => {
+      const e = document.querySelector('.qb-note-sign-t');
+      return e ? (e.textContent || '').length : 0;
+    });
     for (let i = 0; i < 60; i++) {
-      const st = await p.evaluate(() => {
-        const s = document.querySelector('.qb-note-sign');
-        const e = s && s.querySelector('.qb-note-sign-t');
-        return { typing: !!s && s.classList.contains('qb-typing'), n: e ? (e.textContent || '').length : 0 };
-      });
-      if (st.typing && st.n > 0 && st.n < 20) { typingAt = st.n; break; }
+      const a = await lenNow();
       await p.waitForTimeout(150);
+      const b = await lenNow();
+      if (b > a && b > 0 && b < 20) { typingAt = b; break; }
     }
     const before = await p.evaluate(() => (document.querySelector('.qb-note-sign-t') || {}).textContent || '');
     await p.evaluate(() => {
@@ -467,8 +474,10 @@ const probe = (sel) => {
       const t = box.querySelector('.qb-note-sign-t');
       const sign = box.querySelector('.qb-note-sign');
       const av = box.querySelector('.qb-note-av');
+      const nm = box.querySelector('.qb-note-name');
       const cs = getComputedStyle(t);
       const ca = getComputedStyle(t, '::after');
+      const cna = getComputedStyle(nm, '::after');
       return {
         full: t.textContent === '醉后不知天在水，满船清梦压星河',
         typing: sign.classList.contains('qb-typing'),
@@ -478,18 +487,42 @@ const probe = (sel) => {
         oneLine: t.scrollWidth <= t.clientWidth,
         avW: Math.round(av.getBoundingClientRect().width),
         shadow: getComputedStyle(av).boxShadow,
-        caretAnim: ca.animationName
+        caretAnim: ca.animationName,
+        caretContent: ca.content,
+        caretColor: ca.color,
+        caretDur: ca.animationDuration,
+        caretEase: ca.animationTimingFunction,
+        nameLs: getComputedStyle(nm).letterSpacing,
+        barW: cna.width,
+        barH: cna.height,
+        barBg: cna.backgroundColor,
+        barMt: cna.marginTop
       };
     });
     yes('N 进站即是第一句全文（不是空行 / 半句）', s.full);
-    no('N 停住展示的那几秒没有光标', s.typing);
-    eq('N 停住时光标不闪', s.caretAnim, 'none');
+    /* v7.74：方块光标是常驻的（打 / 停 / 删 / 空拍都闪），单句才不给 */
+    yes('N 停住展示时也有光标（终端感来自常驻）', s.typing);
+    eq('N 停住时方块光标在闪', s.caretAnim, 'qb-caret');
+    eq('N 光标是实心方块字符 ▌', s.caretContent, '"▌"');
+    eq('N 光标用主题色 --accent', s.caretColor, 'rgb(208, 92, 232)');
+    eq('N 光标 1s steps(1) 硬闪', s.caretDur + ' ' + s.caretEase, '1s steps(1)');
     eq('N 签名 13px', s.fs, '13px');
     yes('N 签名用衬线栈（' + s.ff.slice(0, 22) + '…）', /Georgia/.test(s.ff) && /serif/.test(s.ff));
-    eq('N 签名色是正文次级灰（不是 --meta 脚注色）', s.color, 'rgb(75, 85, 99)');
+    eq('N 签名用主题紫 --accent-deep（浅色下仍达 AA 的那档）', s.color, 'rgb(184, 67, 208)');
     yes('N 15 字诗句一行放得下（没有被省略号砍）', s.oneLine);
     eq('N 头像 56px', s.avW, 56);
-    yes('N 头像双层环：卡底色 3px 间隔 + 外环 4.5px', /0px 0px 0px 3px/.test(s.shadow) && /4\.5px/.test(s.shadow));
+    /* v7.74：灰外环换成「3px 卡底色间隔 + 淡投影 + 1px 内描边」——
+       间隔负责脱开、投影负责落地、内描边压住圆边锯齿。 */
+    yes('N 头像有「托」：3px 间隔 + 淡投影 + 内描边',
+      /0px 0px 0px 3px/.test(s.shadow) && /8px/.test(s.shadow) && /inset/.test(s.shadow));
+    no('N 头像不再挂灰外环（v7.73 的白底发虚就是它）', /4\.5px/.test(s.shadow));
+
+    /* v7.74：名字加字距 + 名字与签名之间补一条主题色锚点线 */
+    eq('N 名字加 .02em 字距（15px 下 0.3px）', s.nameLs, '0.3px');
+    eq('N 锚点线宽 24px', s.barW, '24px');
+    eq('N 锚点线高 2px', s.barH, '2px');
+    eq('N 锚点线用 --accent（不是灰）', s.barBg, 'rgb(208, 92, 232)');
+    eq('N 锚点线距名字 8px', s.barMt, '8px');
 
     /* 进到打字阶段，量光标本体 */
     await p.waitForTimeout(3600);
@@ -499,15 +532,16 @@ const probe = (sel) => {
       const ca = getComputedStyle(t, '::after');
       return {
         typing: sign.classList.contains('qb-typing'),
-        w: ca.width, bg: ca.backgroundColor,
+        w: ca.width, bg: ca.backgroundColor, color: ca.color,
+        content: ca.content,
         anim: ca.animationName, dur: ca.animationDuration
       };
     });
     yes('N 打字阶段光标出现', c.typing);
-    eq('N 光标 2px（旧版 1px 像杂点）', c.w, '2px');
-    eq('N 光标与签名同色（不是品红）', c.bg, 'rgb(75, 85, 99)');
-    eq('N 光标闪烁周期 1.2s（旧版 1s 硬切）', c.dur, '1.2s');
-    eq('N 光标是缓慢呼吸不是阶梯闪', c.anim, 'qb-caret');
+    eq('N 方块光标宽度 0（不占排版、不挤字号）', c.w, '0px');
+    eq('N 方块光标用主题色（不是品红的背景块）', c.color, 'rgb(208, 92, 232)');
+    eq('N 闪烁周期 1s（v7.73 是 1.2s 呼吸）', c.dur, '1s');
+    eq('N 闪烁走 qb-caret（steps(1) 硬切，不是渐变呼吸）', c.anim, 'qb-caret');
     await ctx.close();
   }
 
@@ -517,9 +551,15 @@ const probe = (sel) => {
       { text: false, name: '流苏', signs: ['写代码也写字，把复杂的事讲简单，慢慢来'] }, { wait: 500 });
     const s = await p.evaluate(() => {
       const t = document.querySelector('#qb-notice .qb-note-sign-t');
+      /* 用 Range 数「文字实际占了几行」：scrollWidth 会把 width:0 的方块光标
+         （overflow:visible 溢出那一截）也算进去，v7.74 起不能再用它判换行。 */
+      const r = document.createRange();
+      r.selectNodeContents(t);
+      const tops = new Set();
+      for (const b of r.getClientRects()) tops.add(Math.round(b.top));
       return {
         fs: getComputedStyle(t).fontSize,
-        oneLine: t.scrollWidth <= t.clientWidth,
+        oneLine: tops.size <= 1 && !t.parentNode.classList.contains('qb-note-sign-wrap'),
         text: t.textContent
       };
     });
