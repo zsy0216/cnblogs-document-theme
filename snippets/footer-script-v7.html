@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.66 · 2026-11-27 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.67 · 2026-12-06 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.66 · 2026-11-27 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.67 · 2026-12-06 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -55,7 +55,7 @@
        · QB_VER 跟着这份脚本一起编译、一起发布：它显示的就是「此刻真正在跑的这一版」。
          反过来，页脚的版本号与页首 ?v= 缓存键对不上时，正好一眼看出 CDN 各层没
          同步 —— 这本身就是版本核对最有用的那一条证据。 */
-  var QB_VER = 'v7.66';
+  var QB_VER = 'v7.67';
 
   /* 归档默认指向「当前年月」：/<app>/p/archive/ 根路径实测 404，必须带年月。
      配置里写死的年月下个月就失效，所以链接支持占位符 —— 见 resolveHref。 */
@@ -626,6 +626,20 @@
      否则会出现「5. 1. 三栏布局」这种双编号。 */
   var NUM_HEAD = /^(\d+(?:\.\d+)*\s*[.、)）]|[（(][一二三四五六七八九十百\d]+[)）]|[一二三四五六七八九十]+\s*[、.]|第[一二三四五六七八九十百\d]+[章节部篇]|(?:step|chapter|part)\s*\d)/i;
 
+  /* v7.67：把 el 滚到 scroller 的可视区中部。两者各取 rect，不依赖 offsetParent
+     —— 抽屉里的 <a> 的 offsetParent 是抽屉面板而不是列表，用 offsetTop 会差一截。
+     已经完整可见就原地不动：每帧都微调会让列表看起来在抖。 */
+  function keepVisible(el, scroller, smooth) {
+    if (!el || !scroller) return;
+    var er = el.getBoundingClientRect(), sr = scroller.getBoundingClientRect();
+    var pad = 6;
+    if (er.top >= sr.top + pad && er.bottom <= sr.bottom - pad) return;
+    var delta = (er.top - sr.top) - scroller.clientHeight / 2 + er.height / 2;
+    var top = Math.max(0, scroller.scrollTop + delta);
+    if (smooth) scroller.scrollTo({ top: top, behavior: 'smooth' });
+    else scroller.scrollTop = top;
+  }
+
   function buildToc(body, left) {
     var heads = [].slice.call(body.querySelectorAll('h1, h2, h3, h4')).filter(function (h) {
       var t = (h.textContent || '').trim();
@@ -666,7 +680,12 @@
     var byId = {};
     links.forEach(function (a) { byId[a.getAttribute('data-t')] = a; });
     var box = left;
+    var lastOn = null;
 
+    /* v7.67：只在活跃项真的换了才动容器。
+       旧写法每帧都对同一目标调 scrollTo({behavior:'smooth'})：长文滚动时
+       window 每帧都在滚，平滑动画被反复从当前位置重启，目标永远到不了 ——
+       表现就是「高亮在变、目录列表不动」。 */
     function spy() {
       var line = 120, cur = links[0];
       heads.forEach(function (h) {
@@ -675,13 +694,12 @@
       if (window.innerHeight + window.pageYOffset >= document.body.scrollHeight - 60) {
         cur = links[links.length - 1];
       }
+      if (!cur || cur === lastOn) return;
+      lastOn = cur;
       links.forEach(function (a) {
         if (a === cur) { a.classList.add('on'); } else { a.classList.remove('on'); }
       });
-      if (cur && (box.scrollTop > cur.offsetTop ||
-          cur.offsetTop > box.scrollTop + box.clientHeight - 40)) {
-        box.scrollTo({ top: cur.offsetTop - box.clientHeight / 2, behavior: 'smooth' });
-      }
+      keepVisible(cur, box, true);
     }
     onScroll(spy, 'toc');
     spy();
@@ -2525,8 +2543,10 @@
       /* 锁滚动写在 html 上而不是 body：body 上加 overflow:hidden 在 iOS 上不生效 */
       document.documentElement.classList.add('qb-mtoc-lock');
       /* 先算高亮再移焦：spy 会把当前节滚进视口，焦点要落在同一项上。
-         反过来先 focus 第一项，列表会被拉回顶部，焦点就跑到视口外了。 */
-      dr.enter(spy() || null);
+         反过来先 focus 第一项，列表会被拉回顶部，焦点就跑到视口外了。
+         v7.67：传 true 强制对齐 —— 抽屉关着时列表高度为 0，之前那次滚动是空算的，
+         若沿用 lastOn 判断就不会再滚，打开后仍停在顶部。 */
+      dr.enter(spy(true) || null);
     }
 
     fab.addEventListener('click', function () {
@@ -2577,7 +2597,10 @@
       var h = document.getElementById(a.getAttribute('data-t'));
       if (h) heads.push({ h: h, a: a });
     });
-    function spy() {
+    var lastOn = null;
+    /* force：抽屉刚打开时列表高度从 0 变成可视，必须无条件对齐一次；
+       平时滚动只在活跃项变化时滚，避免每帧重算 scrollTop 造成抖动。 */
+    function spy(force) {
       if (!heads.length) return null;
       var line = 110, cur = heads[0].a;
       heads.forEach(function (it) {
@@ -2586,18 +2609,17 @@
       if (window.innerHeight + window.pageYOffset >= document.body.scrollHeight - 60) {
         cur = heads[heads.length - 1].a;
       }
-      links.forEach(function (a) {
-        if (a === cur) { a.classList.add('on'); } else { a.classList.remove('on'); }
-      });
-      /* 抽屉自己滚：选中项不在可视区时把它带到中间 */
-      if (cur && (cur.offsetTop > list.scrollTop + list.clientHeight - 48 ||
-                  cur.offsetTop < list.scrollTop)) {
-        list.scrollTop = Math.max(0, cur.offsetTop - list.clientHeight / 2);
+      if (cur && (force || cur !== lastOn)) {
+        lastOn = cur;
+        links.forEach(function (a) {
+          if (a === cur) { a.classList.add('on'); } else { a.classList.remove('on'); }
+        });
+        keepVisible(cur, list, false);
       }
       /* 返回当前项：open() 用它决定焦点落点（滚动与焦点必须是同一项） */
       return cur;
     }
-    onScroll(spy, 'toc-drawer');
+    onScroll(function () { spy(false); }, 'toc-drawer');
   }
 
   /* ============ 7.3 移动端导航抽屉（v7.24） ============
@@ -2964,6 +2986,100 @@
        发版时 bump-version.py 连带这里的常量一起 +1，页面上永远是对的那一版。
        小字刻意做成 <a> 的兄弟节点、不塞进链接里：署名整句仍是可点链接，
        文案断言（a.textContent）不变，读屏也不会把版本号念成链接名的一部分。 */
+  /* ============ 12.x 评论区（v7.67） ============
+     评论列表与发表框此前只跟随了颜色变量，分页 / 加载中 / 空状态仍是园方原生，
+     暗色下尤其割裂。实测（blog-common.min.js + 服务端 HTML）三件事：
+       1. 加载提示没有类名，是内联 <div style="color:green;margin:50px">努力加载评论中...</div>；
+       2. 无评论时园方直接 $("#blog-comments-placeholder").html("") —— 整块清空，什么都不显示；
+       3. 分页在 #comment_nav 里由脚本注入。
+     所以纯 CSS 选不中前两者。这里只做「打类 + 补空状态」，不接管园方渲染，
+     评论功能本身不受影响；样式全部交给 CSS 的 .qb-cmt-* 与 .qb-cmt-nav。
+     实证类名：列表 #divCommentShow / #blog-comments-placeholder、正文 .blog_comment_body、
+     发表框 #commentform / #tbCommentBody / #btn_comment_submit、计数 #post_comment_count。 */
+  function initCommentTheme() {
+    var box = document.getElementById('blog-comments-placeholder');
+    if (!box) return;
+
+    /* 园方注入的提示没有类名，只能按文本认。认出来就打类，样式由 CSS 接管 */
+    function tagTips() {
+      for (var i = 0; i < box.children.length; i++) {
+        var el = box.children[i];
+        var cls = el.className || '';
+        if (cls.indexOf('qb-cmt-') === 0) continue;
+        var txt = (el.textContent || '').replace(/\s+/g, '');
+        /* 园方把 color:green;margin:50px;font-weight:normal 写在内联 style 上。
+           外部样式表要压它就得走 !important —— 没必要为此打一场优先级战争，
+           这里直接清掉这三项，后面的 .qb-cmt-* 就能正常接管。 */
+        if (txt.indexOf('努力加载评论中') === 0) {
+          el.style.color = '';
+          el.style.margin = '';
+          el.style.fontWeight = '';
+          el.classList.add('qb-cmt-loading');
+        } else if (txt.indexOf('抱歉！发生了错误') === 0) {
+          el.style.color = '';
+          el.style.margin = '';
+          el.style.fontWeight = '';
+          el.classList.add('qb-cmt-error');
+        }
+      }
+    }
+
+    /* 除空状态与加载提示外，容器里还有没有真实内容（文字或图片） */
+    function hasContent() {
+      for (var i = 0; i < box.children.length; i++) {
+        var el = box.children[i];
+        if (el.classList.contains('qb-cmt-empty')) continue;
+        if (el.classList.contains('qb-cmt-loading')) continue;
+        if ((el.textContent || '').trim() || el.querySelector('img')) return true;
+      }
+      return false;
+    }
+
+    /* 「加载完成」不能用 #post_comment_count 判断 —— 它初始就是 0，
+       分不清「还没加载」和「确实没有」。园方拿到数据后无论有无评论都会
+       渲染发表框，所以发表框有子节点（或列表已有内容且无加载提示）才算完成。 */
+    function loaded() {
+      var f = document.getElementById('comment_form_container');
+      var formReady = !!(f && f.children.length);
+      var listReady = box.children.length > 0 && !box.querySelector('.qb-cmt-loading');
+      return formReady || listReady;
+    }
+
+    function syncEmpty() {
+      var cnt = document.getElementById('post_comment_count');
+      var n = cnt ? parseInt(String(cnt.textContent).replace(/[^\d]/g, ''), 10) : NaN;
+      var tip = box.querySelector('.qb-cmt-empty');
+      var empty = loaded() && n === 0 && !hasContent();
+      if (empty && !tip) {
+        var d = mk('div', 'qb-cmt-empty');
+        d.appendChild(mk('div', 'qb-cmt-empty-t', '还没有评论'));
+        d.appendChild(mk('div', 'qb-cmt-empty-d', '在下面写下第一条，或者先去别的文章逛逛。'));
+        box.appendChild(d);
+      } else if (!empty && tip) {
+        tip.parentNode.removeChild(tip);
+      }
+    }
+
+    function run() { tagTips(); syncEmpty(); }
+
+    /* 园方是整块替换 innerHTML，监听 childList 就够；不开 subtree，避免深层节点反复触发 */
+    if (window.MutationObserver) {
+      new MutationObserver(run).observe(box, { childList: true });
+    }
+    run();
+
+    /* 评论走 XHR，没有可靠的一次性事件；500ms × 30 次后停，不常驻空转 */
+    var tries = 0;
+    var timer = setInterval(function () {
+      run();
+      if (++tries > 30 || loaded()) clearInterval(timer);
+    }, 500);
+
+    /* 分页由园方注入 #comment_nav，加类后 CSS 才能定位到那些链接 */
+    var nav = document.getElementById('comment_nav');
+    if (nav) nav.classList.add('qb-cmt-nav');
+  }
+
   function initCredit() {
     if (!document.querySelector('meta[name="generator"]')) {
       var gen = mk('meta');
@@ -3237,9 +3353,17 @@
   /* 正文骨架：年/月分组与「打开该月」入口先立起来（只用月份索引，零请求），
      文章行随后异步填。即便抓取被拦，索引和月份入口也照样可用。
      capAt = 最多展开多少个月（更早的只给链接，永不发请求）。 */
-  function buildArchiveShell(box, months, curKey, capAt) {
-    var map = {}, lastY = 0;
-    months.forEach(function (mo, i) {
+  /* v7.67：分批渲染。以前超出 capAt 的月份只留「打开该月 ↗」链接，时间线到顶就断了，
+     找老文章必须离开页面。现在 capAt 只决定「首批渲染多少个月」，末尾放一个
+     「加载更早的 N 个月」按钮，点一次往下拼一批，直到全部展开。
+     add() 渲染下一批并返回新增的 key；onBatch 让调用方补 IO 观察。 */
+  function buildArchiveShell(box, months, curKey, batchSize, onBatch) {
+    var map = {}, lastY = 0, shown = 0;
+    var batch = Math.max(1, batchSize || 36);
+    var more = mk('div', 'qb-arc-more-wrap');
+    box.appendChild(more);
+
+    function addOne(mo) {
       if (mo.y !== lastY) {
         lastY = mo.y;
         var yTotal = 0;
@@ -3247,15 +3371,7 @@
         var yh = mk('div', 'qb-arc-yhd');
         yh.appendChild(mk('span', 'qb-arc-yname', String(mo.y)));
         yh.appendChild(mk('span', 'qb-arc-ytotal', yTotal + ' 篇'));
-        box.appendChild(yh);
-      }
-      var capped = i >= capAt;
-      /* 上限那条分界线只画一次，说明「为什么下面这些月份不展开」 */
-      if (capped && i === capAt) {
-        var cap = mk('div', 'qb-arc-cap');
-        cap.appendChild(mk('span', 'qb-arc-cap-t',
-          '以下 ' + (months.length - capAt) + ' 个月未在页内展开（最多自动展开 ' + capAt + ' 个月）'));
-        box.appendChild(cap);
+        box.insertBefore(yh, more);
       }
       var sec = mk('section', 'qb-arc-mo' + (mo.key === curKey ? ' qb-arc-cur' : ''));
       sec.id = 'qb-arc-' + mo.key;
@@ -3270,25 +3386,55 @@
       sec.appendChild(hd);
 
       var ul = mk('ul', 'qb-arc-list');
-      if (capped) {
-        /* 超出上限：直接给入口，不占位、不观察、不进队列 */
-        var jl = mk('li', 'qb-arc-tip');
-        var ja = mk('a', 'qb-arc-jump', '打开该月 · ' + mo.n + ' 篇 ↗');
-        ja.href = mo.url;
-        jl.appendChild(ja);
-        ul.appendChild(jl);
-      } else {
-        /* 占位而非「加载中」：滚动到附近才会真的发起请求。
-           同时按篇数预估高度 —— 否则未加载的月份只有一行高，十几个月份会全挤进首屏，
-           懒加载的「批」就失去意义 */
-        ul.style.minHeight = (mo.n * 30 + 6) + 'px';
-        ul.appendChild(mk('li', 'qb-arc-tip qb-arc-pend', '· · ·'));
-      }
+      /* 占位而非「加载中」：滚动到附近才会真的发起请求。
+         同时按篇数预估高度 —— 否则未加载的月份只有一行高，十几个月份会全挤进首屏，
+         懒加载的「批」就失去意义 */
+      ul.style.minHeight = (mo.n * 30 + 6) + 'px';
+      ul.appendChild(mk('li', 'qb-arc-tip qb-arc-pend', '· · ·'));
       sec.appendChild(ul);
-      box.appendChild(sec);
+      box.insertBefore(sec, more);
       map[mo.key] = ul;
-    });
-    return map;
+    }
+
+    function syncMore() {
+      var rest = months.length - shown;
+      more.innerHTML = '';
+      if (rest <= 0) {
+        if (more.parentNode) more.parentNode.removeChild(more);
+        return;
+      }
+      var btn = mk('button', 'qb-arc-more');
+      btn.type = 'button';
+      btn.appendChild(document.createTextNode('加载更早的 ' + Math.min(batch, rest) + ' 个月'));
+      btn.appendChild(mk('span', 'qb-arc-more-n', '还剩 ' + rest + ' 个月'));
+      btn.addEventListener('click', function () {
+        var added = renderNext();
+        if (!added.length) return;
+        /* 新内容插在按钮前面，按钮会被顶到屏幕外；把新增的第一节带到顶部，
+           读者接着往下读，按钮也还在可见范围内 */
+        var first = document.getElementById('qb-arc-' + added[0]);
+        if (first) {
+          window.scrollTo({
+            top: first.getBoundingClientRect().top + window.pageYOffset - 84,
+            behavior: 'smooth'
+          });
+        }
+      });
+      more.appendChild(btn);
+      if (!more.parentNode) box.appendChild(more);
+    }
+
+    function renderNext() {
+      var end = Math.min(months.length, shown + batch);
+      var added = [];
+      for (var i = shown; i < end; i++) { addOne(months[i]); added.push(months[i].key); }
+      shown = end;
+      syncMore();
+      if (added.length && onBatch) onBatch(added);
+      return added;
+    }
+
+    return { map: map, add: renderNext };
   }
 
   function fillArchiveMonth(ul, mo, items) {
@@ -3360,13 +3506,15 @@
     wrap.addEventListener('click', function (e) {
       var a = e.target.closest ? e.target.closest('a') : null;
       if (!a) return;
-      var t = document.getElementById(a.getAttribute('data-t'));
-      if (!t) return;
       e.preventDefault();
       /* 高亮跟着点击走（默认是最新月），不然点完还亮着最新月会很怪 */
       [].forEach.call(wrap.querySelectorAll('.qb-arc-idx-m'), function (x) { x.classList.remove('on'); });
       a.classList.add('on');
+      /* v7.67：目标月份可能还没渲染（分批加载），先让 onJump 把批次拼到它出现，
+         再取节点滚动。顺序反了会在这里直接 return，点了没反应 */
       if (onJump) onJump(a.getAttribute('data-key'));
+      var t = document.getElementById(a.getAttribute('data-t'));
+      if (!t) return;
       window.scrollTo({
         top: t.getBoundingClientRect().top + window.pageYOffset - 72,
         behavior: 'smooth'
@@ -3521,7 +3669,7 @@
     hd.appendChild(mk('span', 'qb-arc-title', '全部归档'));
     hd.appendChild(mk('span', 'qb-arc-meta',
       total + ' 篇 · ' + months.length + ' 个月' +
-      (maxMonths < months.length ? '（展开最近 ' + maxMonths + ' 个）' : '') + ' · ' +
+      (maxMonths < months.length ? '（首批展开最近 ' + maxMonths + ' 个，更早的可继续加载）' : '') + ' · ' +
       months[months.length - 1].key + ' → ' + months[0].key));
     box.appendChild(hd);
     var bodyBox = mk('div', 'qb-arc-body');
@@ -3529,13 +3677,10 @@
     entry.parentNode.insertBefore(box, entry);
     entry.style.display = 'none';
 
-    var map = buildArchiveShell(bodyBox, months, curKey, maxMonths);
     var byKey = {}, ord = {}, state = {};
     months.forEach(function (mo, i) {
       byKey[mo.key] = mo;
       ord[mo.key] = i;
-      /* 超出上限的月份标成 cap：IO、左栏索引、pageshow 补抓，任何路径都不再发请求 */
-      if (i >= maxMonths) state[mo.key] = 'cap';
     });
     var queue = arcQueue(conc);
     var stuck = {};   /* 被 pagehide 掐断、等 bfcache 回来再补的月份 */
@@ -3571,15 +3716,14 @@
       return true;
     }
 
-    if (CFG.archiveMode === 'full') {
-      /* 全量：上限内的月份一次排队，并发仍受 conc 约束。
-         这是给「站很小、就想要一次抓完」的人留的开关，默认不用 */
-      months.slice(0, maxMonths).forEach(function (mo) { loadMonth(mo.key); });
-    } else if ('IntersectionObserver' in window) {
+    /* v7.67：IO 必须在第一批渲染之前建好 —— onBatch 在 shell.add() 里同步触发，
+       那时还没有观察器的话，首批月份永远不会被点亮。 */
+    var io = null;
+    if (CFG.archiveMode !== 'full' && 'IntersectionObserver' in window) {
       /* 懒加载：IO 只负责登记「视口附近有谁」，真正抓几个由 pumpNear 决定。
          · rootMargin 250px（旧版 600px）—— 首屏本就只需要屏幕里那几个月；
          · 每批最多 3 个 —— 一屏能同时看到三四个月，整屏点亮等于首访发六七个请求；
-           滚一下补一批，直到把上限内的月份补完；
+           滚一下补一批，直到把这一批内的月份补完；
          · 90ms 防抖 —— 快速甩到底时中间掠过的月份不再逐个点亮，只抓停下来的那一屏。 */
       var near = {}, nearT = 0, BATCH = 3;
 
@@ -3595,7 +3739,7 @@
         nearT = setTimeout(pumpNear, 90);
       }
 
-      var io = new IntersectionObserver(function (ents) {
+      io = new IntersectionObserver(function (ents) {
         ents.forEach(function (en) {
           var k = en.target.getAttribute('data-arc-key');
           if (!k) return;
@@ -3605,22 +3749,39 @@
         schedulePump();
       }, { rootMargin: '250px 0px' });
 
-      months.slice(0, maxMonths).forEach(function (mo) {
-        var sec = document.getElementById('qb-arc-' + mo.key);
-        if (!sec) return;
-        sec.setAttribute('data-arc-key', mo.key);
-        io.observe(sec);
-      });
-
       /* 补漏：一批只抓 3 个，剩下的「附近」月份在页面不动时没有新 IO 事件，
          永远不会被点亮。滚动（含惯性）时再催一次，等停下来抓下一批。
          挂在统一调度器上：别为这一行再加第二条 scroll 监听 */
       onScroll(function () {
         for (var k in near) { schedulePump(); return; }
       }, 'archive');
-    } else {
-      /* 没有 IO 的老浏览器：退化成「上限内全量」，至少不会抓穿全站 */
-      months.slice(0, maxMonths).forEach(function (mo) { loadMonth(mo.key); });
+    }
+
+    /* 每渲染一批就接进加载链路：有 IO 交给观察器，没有就整批排队
+       （full 模式与无 IO 的老浏览器都走后者，仍受首批批大小约束，不会抓穿全站） */
+    function observeBatch(added) {
+      added.forEach(function (key) {
+        var sec = document.getElementById('qb-arc-' + key);
+        if (sec && io) {
+          sec.setAttribute('data-arc-key', key);
+          io.observe(sec);
+        } else if (!io) {
+          loadMonth(key);
+        }
+      });
+    }
+
+    var shell = buildArchiveShell(bodyBox, months, curKey, maxMonths, observeBatch);
+    var map = shell.map;
+    shell.add();   /* 首批 */
+
+    /* 左栏索引点到还没渲染的月份：先把批次拼到它出现，再交给 loadMonth */
+    function ensureShown(key) {
+      var guard = 0;
+      while (!document.getElementById('qb-arc-' + key) && guard++ < 400) {
+        if (!shell.add().length) break;
+      }
+      loadMonth(key);
     }
 
     /* 页面要走：清队列 + 掐在飞的请求。读者已经离开，这些请求只占带宽。
@@ -3633,7 +3794,7 @@
     });
 
     /* 左栏索引在 buildArchiveShell 之后才追加，点击时先补数据再滚动 */
-    renderArchiveIndex(panel, months, curKey, loadMonth);
+    renderArchiveIndex(panel, months, curKey, ensureShown);
     clearArcCacheOld();
     normalizeArchiveUrl(months);
     return true;
@@ -3902,6 +4063,8 @@
     safe('theme', initTheme);
     /* 页脚署名：包内脚本可能早于 #footer 解析，DCL 那次会补上，内部幂等 */
     safe('credit', initCredit);
+    /* 评论区（v7.67）：只给园方注入的提示/分页打类、补无评论时的空状态 */
+    safe('comments', initCommentTheme);
     if (CFG.backToTop) safe('top', createBackToTop);
     /* 续读放在最后：它要在 load 之后才滚，早调晚调不影响首帧 */
     safe('resume', initResume);

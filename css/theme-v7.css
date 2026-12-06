@@ -1,6 +1,6 @@
 /* ============================================================
-   流苏主题 v7.66 · 2026-11-27
-   最近：确定版才打 tag：正式产物链接从 @master 改为 @vN.N，中间版本锚点自动沿用上一个确定版、master 后续 push 不改线上字节；--ref 定版 / --follow-master 逃生，文档与门禁同步
+   流苏主题 v7.67 · 2026-12-06
+   最近：目录高亮跟随滚动（桌面+抽屉）；归档上限改为分批「加载更早」；评论区加载/空/错误/分页纳入主题；跨页过渡降级淡入并写明浏览器支持；暗色 --num 提亮达标
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
    ------------------------------------------------------------
@@ -111,6 +111,25 @@
     ::view-transition-new(*) { animation-duration: 0s !important; }
 }
 
+/* ---------- 0.2 过渡降级（v7.67） ----------
+   上面那段跨文档视图过渡只在 Chromium 126+ / Safari 18+ 生效；
+   Firefox 等浏览器是硬切（点击 → 白屏一帧 → 新页直接出现），
+   与有过渡的体验差一截，而且此前文档里没写这件事。
+
+   这里给不支持 view-transition-name 的浏览器一个 140ms 正文淡入：
+   不是「假装有过渡」，只是把硬切处理成一次轻微的入场。
+   @supports not 是必须的 —— 支持原生过渡的浏览器上再叠一层 CSS 动画，
+   新页快照会拍到半透明的正文，反而出现空白帧。
+
+   已知局限：判据是 view-transition-name 属性。若某浏览器支持该属性、
+   却不支持跨文档过渡（@view-transition），仍会走硬切，且这条降级不会启用。
+   实测支持矩阵见 docs/配置手册.md「浏览器支持」一节。 */
+@supports not (view-transition-name: qb-nav) {
+    @media (prefers-reduced-motion: no-preference) {
+        #mainContent { animation: qb-fade-in .14s ease-out both; }
+    }
+}
+
 /* ---------- 0. 设计变量 ----------
    三级文字色要满足 WCAG AA（小字 4.5:1）。这两个值不是凭手感定的，
    是拿最暗的两块衬底算出来的：页面底 --bg #f4f5f7、卡片底 --card #ffffff。
@@ -171,7 +190,7 @@ body.qb-dark {
     --pre-bg:        #161b22;
     --pre-ink:       #e6edf3;
     --pre-line:      #30363d;
-    --num:           #6e7681;   /* 3.77 于卡片底 —— 仍低于 AA，见 docs/维护-样式与配色.md；本轮按作者要求不动 */
+    --num:           #818a94;   /* 4.94 于卡片底 #161b22 —— 达 AA；v7.51~v7.66 的 #6e7681 只有 3.77 */
     color-scheme:    dark;
 }
 
@@ -1386,7 +1405,8 @@ html.qb-arc-page #mainContent .entrylist {
 }
 .qb-arc-jump:hover { color: var(--accent); }
 
-/* 超出「最多自动展开」上限的分界线：下面那些月份只留入口，不抓取（v7.45） */
+/* v7.45 的「最多自动展开」分界线。v7.67 起时间线不再在这里断掉，
+   改为下面的 .qb-arc-more 按钮继续加载；这段样式保留只为兼容旧产物。 */
 .qb-arc-cap {
     margin: 22px 0 4px;
     padding-top: 12px;
@@ -1396,6 +1416,48 @@ html.qb-arc-page #mainContent .entrylist {
     font-size: 12px;
     color: var(--meta);
     letter-spacing: .01em;
+}
+
+/* v7.67：时间线到「首批结束」处不再是断点，而是一个继续加载的按钮。
+   点一次往下拼一批，「找更早的文章」不必离开归档页。 */
+.qb-arc-more-wrap {
+    margin: 22px 0 4px;
+    padding-top: 14px;
+    border-top: 1px dashed var(--line);
+}
+.qb-arc-more {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 11px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--card);
+    color: var(--body);
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .16s ease, background .16s ease, color .16s ease;
+}
+.qb-arc-more:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-deep);
+}
+.qb-arc-more:active { transform: translateY(1px); }
+.qb-arc-more:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.qb-arc-more-n {
+    flex: 0 0 auto;
+    font-size: 11.5px;
+    color: var(--num);
+    font-variant-numeric: tabular-nums;
 }
 
 /* 还没加载的月份：只占一行淡色点，滚到附近才发请求（见页脚脚本的 IntersectionObserver） */
@@ -2400,6 +2462,88 @@ body.qb-dark #cnblogs_post_body mark { background: rgba(187, 128, 9, .40); color
 
 /* 评论区 */
 #blog-comments-placeholder { padding: 22px 24px; margin: 0 0 18px; }
+
+/* v7.67：加载中 / 出错 / 无评论三个状态。
+   园方的加载提示是内联 color:green;margin:50px 的裸 <div>，无评论时又直接把
+   容器清空 —— 这两种都选不中、也改不动，所以由脚本 initCommentTheme 清掉内联样式、
+   打上 .qb-cmt-loading / .qb-cmt-error，并补 .qb-cmt-empty；这里只负责样式。
+   内联已由脚本清空，下面不需要任何 !important。 */
+#blog-comments-placeholder .qb-cmt-loading {
+    margin: 26px 0;
+    padding: 18px 20px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    color: var(--meta);
+    font-size: 13px;
+    font-weight: 400;
+    text-align: center;
+}
+#blog-comments-placeholder .qb-cmt-error {
+    margin: 22px 0;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-left: 3px solid #cf222e;
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    color: var(--body);
+    font-size: 13px;
+    font-weight: 400;
+}
+.qb-cmt-empty {
+    margin: 6px 0 2px;
+    padding: 28px 20px;
+    border: 1px dashed var(--line);
+    border-radius: var(--radius);
+    background: var(--bg);
+    text-align: center;
+}
+.qb-cmt-empty-t {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+}
+.qb-cmt-empty-d {
+    margin-top: 6px;
+    font-size: 12.5px;
+    color: var(--meta);
+}
+
+/* 评论分页/排序导航：园方注入到 #comment_nav。
+   只做视觉统一，不改它的布局（内部结构由园方脚本决定，重排风险大于收益） */
+.qb-cmt-nav {
+    margin: 4px 0 14px;
+    padding: 10px 2px;
+    border-bottom: 1px solid var(--line);
+    font-size: 12.5px;
+    color: var(--meta);
+}
+.qb-cmt-nav a {
+    display: inline-block;
+    margin: 2px 4px 2px 0;
+    padding: 4px 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--body);
+    font-size: 12.5px;
+    line-height: 1.6;
+    text-decoration: none;
+    transition: border-color .16s ease, background .16s ease, color .16s ease;
+}
+.qb-cmt-nav a:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-deep);
+}
+.qb-cmt-nav .active,
+.qb-cmt-nav .on,
+.qb-cmt-nav .current {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent-deep);
+    font-weight: 600;
+}
 #blog-comments-placeholder .feedback_area_title,
 #blog-comments-placeholder h4 {
     font-size: 15px;

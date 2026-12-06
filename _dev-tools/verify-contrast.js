@@ -27,8 +27,8 @@
  * 空元素的 ::before / ::after 也会查：目录编号、分类序号、归档「阅」都是伪元素，
  * 光看 DOM 文本节点会漏掉本轮的两位主角。
  *
- * 暗色：本轮按作者要求不动，只做「值未变」的断言 + 打印最低值，
- * 不参与失败判定 —— 但如果以后改，把 FAIL_DARK 打开即可。
+ * 暗色：v7.67 起 --num 已提亮达标（#818a94 / 4.94），两个值都钉住防回退；
+ * AA 失败是否计入失败由 --dark-strict 决定（默认只记录，避免线上页面噪声干扰）。
  */
 const fs = require('fs');
 const path = require('path');
@@ -237,6 +237,30 @@ async function ready(page) {
   await page.waitForTimeout(700);
 }
 
+/* v7.67：测量前先冻结动画。
+   主题里 .qb-panel 带 animation: qb-panel-in .16s（opacity 0→1），COLLECT 会滚动整个
+   页面，IntersectionObserver 又把淡入重新触发一遍 —— 采样时读到的是半透明合成色
+   （暗色下 #626973 而不是 #818a94），算出来 3.13:1 的假失败。这不是配色问题，是测量
+   时机问题，所以不为此改任何 CSS，只在测试页注入一条冻结规则。
+   该规则只存在于本脚本注入的 style 标签里，不写进主题 CSS，不占 !important 预算。
+   finish() 兜底：已经是 running 的动画直接跳到终态。 */
+async function freezeMotion(page) {
+  await page.evaluate(() => {
+    if (!document.getElementById('qb-freeze')) {
+      const s = document.createElement('style');
+      s.id = 'qb-freeze';
+      s.textContent = '*,*::before,*::after{animation:none!important;transition:none!important}';
+      document.documentElement.appendChild(s);
+    }
+    if (document.getAnimations) {
+      document.getAnimations().forEach((a) => {
+        try { a.finish(); } catch (e) { /* 无限循环动画 finish 会抛，忽略 */ }
+      });
+    }
+  });
+  await page.waitForTimeout(60);
+}
+
 /* 换 CSS：同一个 style 标签改内容，再挪到末尾保证它排在主题自带样式之后 */
 async function applyCSS(page, css) {
   await page.evaluate((text) => {
@@ -277,6 +301,8 @@ async function applyCSS(page, css) {
         });
         await page.waitForTimeout(250);
       }
+
+      await freezeMotion(page);
 
       console.log(`\n=== ${meta.name} · ${pg.name}`);
       let before = null;
@@ -330,14 +356,16 @@ async function applyCSS(page, css) {
             console.log(`     ${f.ratio}:1 (需 ${f.need})  ${f.px}px  ${f.fg} on ${f.bg}  ${f.sel} 「${f.text}」`));
         }
       } else {
-        if (now.vars.meta.toLowerCase() !== '#8b949e' || now.vars.num.toLowerCase() !== '#6e7681') {
-          console.log('  ✗ 暗色变量被改动了（本轮要求保持 #8b949e / #6e7681）');
+        /* v7.67：暗色 --num 从 #6e7681（3.77）提到 #818a94（4.94），不再是「已知取舍」。
+           这里钉住两个值防止回退；--dark-strict 下同时把 AA 失败计入失败数。 */
+        if (now.vars.meta.toLowerCase() !== '#8b949e' || now.vars.num.toLowerCase() !== '#818a94') {
+          console.log('  ✗ 暗色变量被改动了（v7.67 起应为 #8b949e / #818a94）');
           bad++;
         }
         const n = now.failsVar.length;
         if (n) {
           const worst = now.failsVar[0];
-          console.log(`  ! 暗色 --meta/--num 仍有 ${n} 处低于 AA（本轮按要求不动）：最低 ${worst.ratio}:1 ` +
+          console.log(`  ! 暗色 --meta/--num 仍有 ${n} 处低于 AA：最低 ${worst.ratio}:1 ` +
             `${worst.fg} on ${worst.bg} ${worst.sel}`);
           if (FAIL_DARK) bad += n;
         } else {
@@ -355,6 +383,7 @@ async function applyCSS(page, css) {
   await p2.goto(SITE + '/', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await ready(p2);
   await stripThemeSheets(p2);
+  await freezeMotion(p2);
   await applyCSS(p2, NOW);
   const weights = await p2.evaluate(() => {
     const g = (sel, ps) => {
