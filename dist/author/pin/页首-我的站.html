@@ -28,7 +28,9 @@ if (/\/(?:p\/)?archive\/\d{4}\/\d{1,2}/.test(location.pathname)) {
       代码块 code { lineNumbers 行号, copy 复制按钮 }，写 code: false 整块关掉
       顶栏  nav { brand 博客名, home 首页, logo 头像图, mark 十字标记, dark 暗色按钮,
                   links [{ t 文字, h 地址, b 1=新窗口, on 1=强制高亮 }] }
-      公告  notice { show 是否显示, title 标题, html 正文（支持 HTML，留空则用后台公告字段） }
+      公告  notice { show 是否显示, title 标题, html 正文（支持 HTML，留空则用后台公告字段）,
+                  avatar 名片头像, name 名片名字, signs 签名轮播（字符串数组）
+                  后三项留空即自动推导，见下方注释 }
       分类条 catbar { show 是否显示, mode 'auto'|'pick', list 分类名数组（顺序即显示顺序）,
                       hide 想藏掉的分类名, count 是否带篇数, all 是否要「全部」, max 最多几个 }
              不写 = 全自动（抓到几个分类就显示几个）；只想去掉个别分类用 hide；
@@ -61,7 +63,12 @@ window.LS_CONFIG = {
     ]
   },
 
-  /* 公告（右栏第一张卡） */
+  /* 公告（右栏第一张卡）：顶部是名片 —— 圆形头像、名字、一行会打的签名，正文在下面。
+     名片三项留空就按页面推导：头像取 nav.logo、名字取公告里的昵称、没有签名就不显示那一行。
+     想指定就放开下面三行（signs 单条建议 ≤ 20 字，长了会被省略号截断，卡片高度不会变）：
+       avatar: 'https://pic.cnblogs.com/avatar/xxxxxxxx.png',
+       name: '流苏',
+       signs: ['写 Java，也做前端', '这里记排错笔记', '欢迎交流'], */
   notice: {
     show: true,
     title: '公告',

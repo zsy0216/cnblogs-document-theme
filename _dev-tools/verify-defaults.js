@@ -105,7 +105,15 @@ function expect(label, got, want) {
     const info = await page.evaluate(() => ({
       brand: (document.querySelector('.qb-brand-text') || {}).textContent || '',
       links: [...document.querySelectorAll('.qb-links a')].map((a) => a.textContent + '=' + a.getAttribute('href')),
-      notice: (document.querySelector('#qb-notice') || {}).textContent || '',
+      /* v7.69：公告卡顶部多了名片头，这里只比正文 —— 名字/签名不是「配置的 html」 */
+      notice: (function () {
+        var b = document.querySelector('#qb-notice');
+        if (!b) return '';
+        var c = b.cloneNode(true);
+        var h = c.querySelector('.qb-note-head');
+        if (h && h.parentNode) h.parentNode.removeChild(h);
+        return c.textContent || '';
+      })(),
       nativeHidden: document.querySelector('#blog-news') ? getComputedStyle(document.querySelector('#blog-news')).display : 'gone',
       accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
     }));
