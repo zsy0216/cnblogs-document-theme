@@ -1,6 +1,6 @@
 /* ============================================================
-   流苏主题 v7.70 · 2026-12-06
-   最近：作者版页首配置名片：112px 头像转 data URI 内嵌（7.3 KB，不依赖图床/CDN，make-avatar.py 可复现）；签名轮播配两句诗「醉后不知天在水，满船清梦压星河」「应是天仙狂醉，乱把白云揉碎」
+   流苏主题 v7.71 · 2026-12-06
+   最近：公告支持只要名片：notice.text:false 时不渲染任何正文、也不搬后台公告字段，卡片只剩头像/名字/签名并上下居中（头像 64px、留白重分配）；窄屏折叠块照建 | 作者站改用纯名片
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
    ------------------------------------------------------------
@@ -1282,6 +1282,47 @@ html.qb-arc-page #mainContent .entrylist {
 }
 /* 折叠块里的名片：块本身已有内边距，把头的上边距收掉，别在标题下多空一格 */
 .qb-notice-fold-body .qb-note-head { margin-top: 0; }
+
+/* ---------- 4.3 纯名片（v7.71，notice.text:false） ----------
+   卡片里只剩头像 / 名字 / 签名三样时，「名片头 → 正文」那套节奏会空出一截：
+   名片头 12px 下边距 + 容器 18px 内边距 = 一段什么都没有的空白，卡片看着像没填满。
+   这里把留白重新分配成上下对称，并把头像放到 64px —— 没有正文分散注意力，
+   56px 在 222px 宽的卡里撑不住整张卡。
+
+   没动的东西（别顺手改）：签名行仍是 20px 定高 + nowrap；头像仍是「首字占位 + 盖一层图」，
+   加载失败退回首字、尺寸不变。这两条是 v7.69 立的契约，纯名片模式同样成立。 */
+.qb-notice-bare .qb-note-av {
+    width: 64px;
+    height: 64px;
+}
+.qb-notice-bare .qb-note-av-ph {
+    font-size: 25px;
+}
+.qb-notice-bare .qb-note-name {
+    margin-top: 11px;
+    font-size: 15px;
+}
+.qb-notice-bare .qb-note-sign {
+    margin-bottom: 0;
+    /* 12px 不是随手写的：右栏内容宽约 186px，签名行又是 nowrap + 省略号，
+       15 个汉字在 13px 下要 195px —— 会截掉最后一个字加省略号。12px 刚好放得下
+       「醉后不知天在水，满船清梦压星河」这类 15~16 字的句子，再长才交给省略号。 */
+    font-size: 12px;
+}
+/* 右栏那份：容器 #sidebar_news 已经有 18px 内边距，这里只补上下的呼吸 */
+#qb-notice.qb-notice-bare {
+    padding: 8px 0 4px;
+}
+#qb-notice.qb-notice-bare .qb-note-head {
+    margin: 0;
+    padding: 6px 0 2px;
+}
+/* 折叠块那份：.qb-notice-fold-body 自带 12/14/13 的内边距（窄屏媒体查询内），
+   上面那条带 id 的规则影响不到它，这里单独把上下放宽一点，别让名片贴着分隔线 */
+.qb-notice-fold-body.qb-notice-bare {
+    padding-top: 18px;
+    padding-bottom: 18px;
+}
 
 /* 日历 */
 #blog-calendar { padding: 16px; }

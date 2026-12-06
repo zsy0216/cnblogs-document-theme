@@ -704,7 +704,8 @@ CFG_AUTHOR = '''/* ===== 配置区：整个主题只有这一处要改，改完�
       顶栏  nav { brand 博客名, home 首页, logo 头像图, mark 十字标记, dark 暗色按钮,
                   links [{ t 文字, h 地址, b 1=新窗口, on 1=强制高亮 }] }
       公告  notice { show 是否显示, title 标题, html 正文（支持 HTML，留空则用后台公告字段）,
-                  avatar 名片头像, name 名片名字, signs 签名轮播（字符串数组）
+                  text false=只要名片不要正文, avatar 名片头像, name 名片名字,
+                  signs 签名轮播（字符串数组）
                   后三项留空即自动推导，见下方注释 }
       分类条 catbar { show 是否显示, mode 'auto'|'pick', list 分类名数组（顺序即显示顺序）,
                       hide 想藏掉的分类名, count 是否带篇数, all 是否要「全部」, max 最多几个 }
@@ -743,23 +744,19 @@ window.LS_CONFIG = {
      不经过图床也不经过 CDN，换头像只需重跑 _dev-tools/make-avatar.py 再重建产物。
      name 不写 —— 自动取页面里的博客昵称（#profile_block 那个链接的文字）。
      signs 是签名轮播：逐字打出来 → 停一会儿 → 逐字删掉 → 下一条；单条建议 ≤ 20 字，
-     长了会被省略号截断（卡片高度不变）。只写一条就打完停在那里，不循环。 */
+     长了会被省略号截断（卡片高度不变）。只写一条就打完停在那里，不循环。
+     text: false —— 只要名片，不要任何正文：不写 html、也不把后台「公告」字段搬过来。
+     卡片里就上下居中的三样东西（头像 / 名字 / 签名），留白由 .qb-notice-bare 重分配；
+     窄屏折叠块照建，不会因为「没正文」被判成空块而消失。 */
   notice: {
     show: true,
     title: '公告',
+    text: false,
     avatar: '__NOTE_AVATAR__',
     signs: [
       '醉后不知天在水，满船清梦压星河',
       '应是天仙狂醉，乱把白云揉碎'
-    ],
-    html: '<p>你好，我是 <b>EP流苏</b></p>'
-        + '<p>记录 Java 后端、中间件与工具排错的笔记。<br>多为实践中踩坑后的整理，欢迎交流</p>'
-        + '<p class="qb-notice-tip">文章均为个人实践总结，转载请注明出处</p>'
-        + '<p class="qb-notice-links">'
-        + '<a href="https://github.com/zsy0216" target="_blank" rel="noopener">GitHub</a>'
-        + '<a href="https://www.cnblogs.com/zhangshuaiyin/rss" target="_blank" rel="noopener">RSS</a>'
-        + '<a href="https://msg.cnblogs.com/send/Ep%E6%B5%81%E8%8B%8F">留言</a>'
-        + '</p>'
+    ]
   }
 
   /* 列表页顶部的分类条：不写 = 全自动（站里有几个分类就显示几个，带篇数）。

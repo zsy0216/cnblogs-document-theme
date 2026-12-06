@@ -13,6 +13,8 @@
  *   H 单条签名：打完不删（只有一条时循环重打同一句没有意义）
  *   I 折叠块（≤1024px）：同一套结构、默认收起、签名可见后再开始打
  *   J 公告没有正文：不生成折叠块（旧行为不能被名片头带偏）
+ *   K 纯名片（text:false）：接管并藏原生、html 配置了也不渲染、头像 64、签名仍 20px
+ *   L 纯名片的折叠块：没有正文照建，否则窄屏一张名片都看不到
  *
  * 假页用「页首字段前半段 + 本地 dist」拼，测的是读者那条链路。
  */
@@ -311,6 +313,55 @@ const probe = (sel) => {
     no('J 只有个人资料时不生成折叠块', r.fold);
     yes('J 原生公告仍可见（没接管）', r.nativeVisible);
     yes('J 原生公告顶部仍补了名片头', r.head);
+    await ctx.close();
+  }
+
+  /* K 纯名片（v7.71，notice.text:false）：卡片里只剩头像 / 名字 / 签名 */
+  {
+    const { ctx, p } = await open(browser,
+      { text: false, name: '流苏', signs: ['只此三样'], html: '<p>这段正文不该出现</p>' },
+      { viewport: { width: 1440, height: 900 }, wait: 700 });
+    const s = await p.evaluate(() => {
+      const box = document.getElementById('qb-notice');
+      if (!box) return { missing: true };
+      const av = box.querySelector('.qb-note-av');
+      const sign = box.querySelector('.qb-note-sign');
+      const native = document.getElementById('blog-news');
+      return {
+        cls: box.className,
+        text: (box.textContent || '').replace(/\s+/g, ''),
+        avW: av ? Math.round(av.getBoundingClientRect().width) : 0,
+        signH: sign ? Math.round(sign.getBoundingClientRect().height) : 0,
+        nativeHidden: !!native && getComputedStyle(native).display === 'none',
+        head: !!box.querySelector('.qb-note-head')
+      };
+    });
+    yes('K 建了 #qb-notice 并接管', !s.missing && s.head);
+    yes('K 带 qb-notice-bare 标记', /\bqb-notice-bare\b/.test(s.cls));
+    no('K html 里的正文一个字都没渲染', s.text.indexOf('这段正文不该出现') >= 0);
+    yes('K 原生公告被藏掉', s.nativeHidden);
+    eq('K 头像放大到 64', s.avW, 64);
+    eq('K 签名行仍定高 20px', s.signH, 20);
+    await ctx.close();
+  }
+
+  /* L 纯名片的窄屏折叠块：正文是空的也要照建，否则窄屏一张名片都看不到 */
+  {
+    const { ctx, p } = await open(browser, { text: false, name: '流苏', signs: ['折叠块签名'] },
+      { viewport: { width: 768, height: 900 }, wait: 700 });
+    const r = await p.evaluate(() => {
+      const f = document.getElementById('qb-notice-fold');
+      if (!f) return { missing: true };
+      const body = f.querySelector('.qb-notice-fold-body');
+      const av = body.querySelector('.qb-note-av');
+      return {
+        bare: /\bqb-notice-bare\b/.test(body.className),
+        avW: av ? Math.round(av.getBoundingClientRect().width) : 0
+      };
+    });
+    yes('L 纯名片在窄屏仍生成折叠块', !r.missing);
+    yes('L 折叠块也走纯名片样式', r.bare);
+    eq('L 折叠块头像同为 64', r.avW, 64);
     await ctx.close();
   }
 

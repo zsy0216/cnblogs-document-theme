@@ -85,7 +85,11 @@ async function waitFullSign(p, ms) {
 
     const sign = await waitFullSign(p, 3000);
     const out = path.join(ROOT, '..', `_tmp_card_${tag}.png`);
-    const el = (await p.$('#qb-notice-fold')) || (await p.$('#qb-notice')) || (await p.$('#blog-news'));
+    /* 桌面截整个 #sidebar_news（含「公告」标题），读者看到的是一张完整的侧栏卡；
+       窄屏截折叠块 */
+    const el = card
+      ? ((await p.$('#sidebar_news')) || (await p.$('#qb-notice')))
+      : ((await p.$('#qb-notice-fold')) || (await p.$('#qb-notice')));
     const box = el ? await el.boundingBox() : null;
     if (card && box) {
       await p.screenshot({ path: out, clip: { x: Math.max(0, box.x - 14), y: Math.max(0, box.y - 14), width: box.width + 28, height: box.height + 28 } });
@@ -102,12 +106,18 @@ async function waitFullSign(p, ms) {
       if (!r) return { missing: true };
       const av = r.querySelector('.qb-note-av');
       const bb = r.getBoundingClientRect();
+      const h3 = document.querySelector('#sidebar_news h3');
+      const sg = r.querySelector('.qb-note-sign');
       return {
         w: Math.round(bb.width), h: Math.round(bb.height),
         name: (r.querySelector('.qb-note-name') || {}).textContent,
         sign: ((r.querySelector('.qb-note-sign-t') || {}).textContent || ''),
         avBox: av ? Math.round(av.getBoundingClientRect().width) + '×' + Math.round(av.getBoundingClientRect().height) : null,
-        imgLoaded: !!(av && av.querySelector('img') && av.querySelector('img').naturalWidth > 0)
+        imgLoaded: !!(av && av.querySelector('img') && av.querySelector('img').naturalWidth > 0),
+        /* 上留白 = 标题底/卡顶 → 头像顶；下留白 = 签名底 → 卡底，用来核对是否对称 */
+        gapTop: av ? Math.round(av.getBoundingClientRect().top -
+                (h3 ? h3.getBoundingClientRect().bottom : bb.top)) : null,
+        gapBottom: sg ? Math.round(bb.bottom - sg.getBoundingClientRect().bottom) : null
       };
     });
     console.log(tag, JSON.stringify(info), '| 采样到最长签名：', JSON.stringify(sign), '|', out);
