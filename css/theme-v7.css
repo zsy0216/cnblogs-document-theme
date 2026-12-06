@@ -1,5 +1,5 @@
 /* ============================================================
-   流苏主题 v7.67 · 2026-12-06
+   流苏主题 v7.68 · 2026-12-06
    最近：目录高亮跟随滚动（桌面+抽屉）；归档上限改为分批「加载更早」；评论区加载/空/错误/分页纳入主题；跨页过渡降级淡入并写明浏览器支持；暗色 --num 提亮达标
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
@@ -27,6 +27,15 @@
      html:not(.qb-ready) #home,html:not(.qb-ready) #top_nav{opacity:0;
        animation:qb-unlock 0s linear 1.5s forwards}
      @keyframes qb-unlock{to{opacity:1}}
+
+   ---- 样式哨兵（v7.68）----
+   下面这一行是本文件「已经生效」的唯一凭据，页首加载器轮询它来决定要不要放行。
+   换判据的原因：link.onload 分不清是谁的 load（占位那张 data: 样式表也会派发），
+   link.sheet / document.styleSheets 在请求被 abort 或 404 时照样留着空表 ——
+   实测两个源全挂也判成「已就位」，闸门照常放行。
+   自定义属性没有这些问题：只有这份样式表真的应用了，计算值才会变成 1。
+   别删、别改成 0：删掉等于让加载器永远判失败（会退回 3 秒后放行的老路）。 */
+html { --qb-css: 1 }
 
    顶栏、文章目录、公告全部由脚本生成，DOM 顺序又是「正文在前、侧栏在后」，
    放任浏览器随时绘制就必然出现「正文已就位、右栏半秒后冒出一块」。
@@ -625,7 +634,18 @@ html.qb-arc-page #mainContent .entrylist {
 
 /* 列表页顶部分类筛选条（v7.25，脚本生成，见页脚 initCatBar）。
    7 个分类一行放得下；窄屏不换行、改成横滑 —— 换行会把首屏往下推两行，
-   比"要滑一下才看得全"更打断阅读。 */
+   比"要滑一下才看得全"更打断阅读。
+
+   v7.67：脚本会在条子落地前先插一个 .qb-catbar-ph 占住位置（分类名单是异步请求）。
+   占位不复制条子的外观，只复制它的盒模型：同样的 padding 与 1px 边框，内容区
+   给到 27px（那排胶囊的高度），合起来就是条子的 47px。条子本身一个字节没动 ——
+   改它的 height/box-sizing 会连视觉一起改掉。 */
+.qb-catbar-ph {
+    margin: 0 0 14px;
+    padding: 9px 12px;
+    border: 1px solid transparent;
+    min-height: 27px;
+}
 .qb-catbar {
     display: flex;
     align-items: center;
@@ -688,6 +708,12 @@ html.qb-arc-page #mainContent .entrylist {
 #blog-sidecolumn {
     animation: qb-fade-in .16s ease-out both;
 }
+/* v7.67 试过给空容器预留 min-height，v7.68 撤销：
+   宽度抖动（滚动条一出现少 17px）已经从根上解决 —— 字段 CSS 里钉了
+   overflow-y:scroll + scrollbar-gutter:stable，可用宽度全程恒定；
+   而高度变化推不走正文与左栏（三栏各是独立 grid 项）。
+   预留换来的只是「首屏右栏不是一片空白」，代价却是把后台关掉侧栏部件的站
+   撑出 300px 永久空白。收益不抵副作用，所以不留。 */
 
 /* 左栏：动态加载的侧栏小部件（分类/归档/最新评论/搜索…） */
 /*! imp:vendor | 园方给这层容器设了白底、边框与阴影，摊成透明列要压过它 */

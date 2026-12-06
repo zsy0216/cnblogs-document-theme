@@ -288,11 +288,25 @@ def field_css_external(url):
     """
     return FIELD_MARK_LINK + '''/* 流苏主题 · 样式外链模式（v7.31 起）
    完整样式由页首从 __CSS__ 加载，改配色/布局不需要再回来贴这个字段。
-   本字段只保留「必须早于首绘生效」的三段：布局零点 + 顶栏骨架、闸门、跨页过渡。
+   本字段只保留「必须早于首绘生效」的几段：底色 + 布局零点 + 顶栏骨架、闸门、跨页过渡。
    样式或脚本挂了，1.5 秒纯 CSS 兜底放行，不会白屏。 */
 html { background: #fff }
 @media (prefers-color-scheme: dark) {
     html { background: #0d1117 }
+}
+/* 手动选暗色、系统却是浅色时，上面两条都不命中：首帧整屏白底、只有顶栏是暗的，
+   要等外链样式到了才变暗 —— 读者看到的就是「闪一下白」。按类补一条，值与
+   css/theme-v7.css 的 --bg 一致。反向同理：手动选浅色 + 系统暗色时，@media 那条
+   会给深底，用 .qb-light 压回白。两条特异性都是 0,1,1，高于上面的 0,0,1。 */
+html.qb-dark, body.qb-dark { background: #0d1117 }
+html.qb-light, body.qb-light { background: #fff }
+
+/* 滚动条常驻（与 css/theme-v7.css 同一条，这里必须多一份）。
+   右栏那叠卡是博客园 XHR 异步填的，落地瞬间页面从不满一屏涨到两屏；滚动条一出现，
+   可用宽度少 17px，顶栏、正文、右栏一起横移一下。写在外链里就晚了一步 —— 外链到达
+   之前读者已经看过一屏「没有滚动条」的布局。钉在字段里，首帧就是终态宽度。 */
+@media (min-width: 1024px) {
+    html { overflow-y: scroll; scrollbar-gutter: stable }
 }
 
 /* ① 布局零点 + 顶栏。数值与 css/theme-v7.css 的同名规则一致；
@@ -430,6 +444,17 @@ html:not(.qb-ready) #top_nav {
     animation: qb-unlock 0s linear 1.5s forwards
 }
 @keyframes qb-unlock { to { opacity: 1 } }
+
+/* 外链样式还在路上：把兜底往后推。
+   1.5 秒那条的前提是「脚本整包挂了，没人会来放行」；但如果脚本到了、样式慢
+   （CDN 抖一下），1.5 秒一到就是放出一张没样式化的页面，样式落地时整页换装
+   —— 读者看到的那一下就是闪。页首脚本会盯着外链样式，就位或判定失败时摘掉
+   这个类，兜底立刻回到 1.5 秒的语义；掏不掉（脚本没跑）就还是 1.5 秒。
+   3.4 秒与 __qbCss 的轮询上限 3 秒对齐（多 400ms 余量），两个数必须一起改。 */
+html.qb-css-wait:not(.qb-ready) #home,
+html.qb-css-wait:not(.qb-ready) #top_nav {
+    animation-delay: 3.4s
+}
 
 /* ③ 跨页过渡：切页时顶栏原地不动。
       必须写在 render-blocking 的样式里、且早于新页首绘 —— 外链做不到。 */
@@ -826,6 +851,55 @@ LOADER_FOLLOW = '''<!-- 4) 样式与脚本：标签就是页首的原生写法�
 
   function q(u) { return u + (u.indexOf('?') < 0 ? '?' : '&') + 'v=' + V; }
 
+  /* v7.67：先把 qb-css-wait 挂上，再谈加载。
+     字段里那条 1.5s 兜底的前提是「脚本整包挂了」；脚本明明在、只是样式慢，
+     1.5s 到点就会放出一张没样式化的页面，样式落地时整页换装 —— 那一下就是闪白。
+     挂上这个类，兜底推到 3.4s，样式就位或判定失败时再摘（见 cssSettle）。
+     这段尽量往前放：越早执行，越可能赶在首绘之前生效。 */
+  var qbDe = document.documentElement;
+  if (qbDe) {
+    if (qbDe.classList) qbDe.classList.add('qb-css-wait');
+    else qbDe.className += ' qb-css-wait';
+  }
+
+  /* 外链样式到没到 —— 页脚脚本的闸门要读 window.__qbCss.state。
+     不挂 onload：占位那张 data: 样式表也会派发 load，分不清是谁的；直接读
+     link.sheet.href，只有真样式表应用之后它才不是 data:。60ms 轮询一次，最多 3 秒。
+     0 = 还在路上 / 1 = 就位 / 2 = 失败（两源都挂，或 3 秒没来）。 */
+  window.__qbCss = { state: 0 };
+  function cssSettle(v) {
+    if (window.__qbCss.state) return;
+    window.__qbCss.state = v;
+    var de = document.documentElement;
+    if (!de) return;
+    if (de.classList) de.classList.remove('qb-css-wait');
+    else de.className = de.className.replace(/\\s*qb-css-wait\\b/, '');
+  }
+  /* 「样式真的应用了」只有一种可信判据：样式表里那个哨兵变量的计算值。
+     试过但不行的两条：
+       · link.onload —— 占位那张 data: 样式表也会派发 load，分不清是谁的；
+       · link.sheet.href / document.styleSheets —— 请求 abort 或 404 时 Chromium
+         照样留着空表，href 也还是那个地址。实测两个源全挂都判成「已就位」，
+         闸门照常放行，等于没加这一层。
+     css/theme-v7.css 开头有一行 html{--qb-css:1}，只有它真的应用了才读得到 1。 */
+  function cssApplied() {
+    try {
+      var de = document.documentElement;
+      if (!de || !window.getComputedStyle) return false;
+      return getComputedStyle(de).getPropertyValue('--qb-css').replace(/\\s/g, '') === '1';
+    } catch (e) { return false; }
+  }
+  function watchCss() {
+    var t0 = Date.now();
+    (function poll() {
+      if (window.__qbCss.state) return;
+      if (cssApplied()) { cssSettle(1); return; }
+      if (window.__qbCssDead === 2) { cssSettle(2); return; }
+      if (Date.now() - t0 > 3000) { cssSettle(2); return; }
+      setTimeout(poll, 60);
+    })();
+  }
+
   /* 样式失败：__qbCssDead=1 表示主源挂了（已换备源）、=2 表示两个源都没成 */
   window.__qbCssDead = 0;
   window.__qbCssFail = function () {
@@ -833,6 +907,7 @@ LOADER_FOLLOW = '''<!-- 4) 样式与脚本：标签就是页首的原生写法�
     window.__qbCssDead = 1;
     var n = document.createElement('link');
     n.rel = 'stylesheet';
+    n.setAttribute('data-qb-css', '1');
     n.href = q(CSS_F);
     n.onerror = function () { window.__qbCssDead = 2; };
     head.appendChild(n);
@@ -842,6 +917,7 @@ LOADER_FOLLOW = '''<!-- 4) 样式与脚本：标签就是页首的原生写法�
     link.onerror = window.__qbCssFail;
     link.href = q(CSS_M);
   }
+  watchCss();
 
   function recentlyFailed() {
     var t = +ls(KEY) || 0;
@@ -911,6 +987,10 @@ window.__qbCssFail = function () {
   n.onerror = function () { window.__qbCssDead = 2; };
   (document.head || document.documentElement).appendChild(n);
 };
+/* 钉版不参与 v7.68 的「等样式」：这里的 <link> 是 head 里的静态标签，浏览器
+   按 render-blocking 处理 —— 它没到位就不会首绘，天然没有「先画一张没样式的」
+   问题。也因为它是钉死的不可变引用，可能停在没有 --qb-css 哨兵的旧版本上，
+   套上哨兵轮询只会白等 3 秒。 */
 </script>
 <link rel="stylesheet" id="qb-theme-css"
       href="__PIN_CSS__"
@@ -968,7 +1048,11 @@ __CFG__
      顶栏的白条是「页面定制 CSS 代码」字段里画的，那里只认 html.qb-dark，
      等 document-theme.js 到达再判定的话，暗色用户会先看到一条白顶栏再变黑；
      切页时这一下尤其刺眼（跨页过渡会把两页的顶栏叠在一起比）。
-     逻辑与 document-theme.js 的 darkPref() 完全一致，只是提前执行。 */
+     逻辑与 document-theme.js 的 darkPref() 完全一致，只是提前执行。
+
+     v7.67：浅色也要落类（qb-light）。字段里有一条 @media (prefers-color-scheme:dark)
+     给 html 铺深底，手动选浅色的读者在系统暗色下会先看到一片黑再变白 ——
+     与「手动暗色 + 系统浅色闪白」是同一件事的两面，两条都得钉住。 */
 (function () {
   try {
     var m = localStorage.getItem('qb-dark');
@@ -980,7 +1064,9 @@ __CFG__
     else if (c === 'off') dark = false;
     else dark = !!(window.matchMedia &&
                    window.matchMedia('(prefers-color-scheme: dark)').matches);
-    if (dark) document.documentElement.className += ' qb-dark';
+    var de = document.documentElement;
+    if (de.classList) de.classList.add(dark ? 'qb-dark' : 'qb-light');
+    else de.className += dark ? ' qb-dark' : ' qb-light';
   } catch (e) {}
 })();
 </script>

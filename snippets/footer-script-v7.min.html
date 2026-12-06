@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.67 · 2026-12-06 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.68 · 2026-12-06 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -17,7 +17,7 @@ while (parts.length && /^博客园$/.test(parts[parts.length - 1])) parts.pop();
 return parts.length ? parts[parts.length - 1] : '';
 })();
 var REPO = 'https://github.com/zsy0216/cnblogs-document-theme';
-var QB_VER = 'v7.67';
+var QB_VER = 'v7.68';
 var NOW = new Date();
 function resolveHref(h) {
 return String(h == null ? '' : h).replace(/\{(ym|y|m)\}/g, function (_, k) {
@@ -880,10 +880,12 @@ var root = document.documentElement;
 var body = document.body;
 if (on) {
 root.classList.add('qb-dark');
-if (body) body.classList.add('qb-dark');
+root.classList.remove('qb-light');
+if (body) { body.classList.add('qb-dark'); body.classList.remove('qb-light'); }
 } else {
 root.classList.remove('qb-dark');
-if (body) body.classList.remove('qb-dark');
+root.classList.add('qb-light');
+if (body) { body.classList.remove('qb-dark'); body.classList.add('qb-light'); }
 }
 var btn = document.getElementById('qb-dark-toggle');
 if (btn && btn.tagName === 'BUTTON') {
@@ -1499,20 +1501,47 @@ out = out.slice(0, cfg.max);
 }
 return { list: out, more: more };
 }
+function catBarWanted(flow) {
+if (!flow) return false;
+if (!catbarCfg().show) return false;
+if (flow.querySelector('.day')) return true;
+return /\/category\/\d+\.html$/.test(location.pathname);
+}
+function catBarHold(flow) {
+var ph = flow.querySelector('.qb-catbar-ph');
+if (!catBarWanted(flow)) {
+if (ph && ph.parentNode) ph.parentNode.removeChild(ph);
+return null;
+}
+if (!ph) {
+ph = mk('div', 'qb-catbar-ph');
+ph.setAttribute('aria-hidden', 'true');
+flow.insertBefore(ph, flow.firstChild);
+setTimeout(function () {
+if (ph.parentNode) ph.parentNode.removeChild(ph);
+}, 8000);
+}
+return ph;
+}
 function initCatBar() {
 var flow = document.querySelector('#mainContent .forFlow');
 var cfg = catbarCfg();
 var old = document.querySelector('.qb-catbar');
+var ph = flow ? catBarHold(flow) : null;
 if (!flow || !TAXO.list || !TAXO.list.length || !cfg.show) {
 if (old && old.parentNode) old.parentNode.removeChild(old);
 return null;
 }
 var isHome = !!flow.querySelector('.day');
 var m = location.pathname.match(/\/category\/(\d+)\.html$/);
-if (!isHome && !m) return null;
+if (!isHome && !m) {
+if (ph && ph.parentNode) ph.parentNode.removeChild(ph);
+return null;
+}
 var picked = pickCats(cfg);
 if (!picked.list.length && !cfg.all) {
 if (old && old.parentNode) old.parentNode.removeChild(old);
+if (ph && ph.parentNode) ph.parentNode.removeChild(ph);
 return null;
 }
 var bar = old;
@@ -1520,7 +1549,12 @@ if (!bar) {
 bar = mk('nav', 'qb-catbar');
 bar.setAttribute('aria-label', '文章分类');
 bar.setAttribute('data-qb-catbar', '1');
+if (ph && ph.parentNode) {
+flow.insertBefore(bar, ph);
+ph.parentNode.removeChild(ph);
+} else {
 flow.insertBefore(bar, flow.firstChild);
+}
 watchCatFade(bar);
 }
 bar.textContent = '';
@@ -2683,6 +2717,11 @@ var nowMs = HAS_PERF ? function () { return window.performance.now(); }
 var SETTLE_T0 = null;
 var SETTLE_MAX_MS = 1200;
 var GATE_ABS_MAX_MS = 1500;
+var CSS_WAIT_MS = 3200;
+function cssReady() {
+var c = window.__qbCss;
+return !c || c.state !== 0;
+}
 function unlock(force) {
 if (unlocked || !document.documentElement) return;
 if (gateHold && !force) return;
@@ -2725,7 +2764,11 @@ var arcPending = de.className.indexOf('qb-arc-page') >= 0 &&
 (!arcBox || !arcBox.querySelector('li:not(.qb-arc-tip)'));
 var col = document.getElementById('blog-sidecolumn');
 var colPending = !col || !col.children.length;
-if (!timedOut && ((arcPending && n < 60) || (colPending && n < 30) || (TAXO.pending && n < 30))) {
+if (!timedOut && ((arcPending && n < 60) || (colPending && n < 30) || (TAXO.pending && n < 54))) {
+requestAnimationFrame(function () { settle(left, n + 1); });
+return;
+}
+if (!cssReady() && now < CSS_WAIT_MS) {
 requestAnimationFrame(function () { settle(left, n + 1); });
 return;
 }
@@ -2848,5 +2891,9 @@ document.addEventListener('DOMContentLoaded', function () { bootOnce(); });
 bootOnce();
 }
 window.addEventListener('load', function () { bootOnce(); });
-setTimeout(function () { unlock(true); }, 1200);
+function gateFuse() {
+if (cssReady() || nowMs() > CSS_WAIT_MS + 400) { unlock(true); return; }
+setTimeout(gateFuse, 150);
+}
+setTimeout(gateFuse, 1200);
 })();</script>

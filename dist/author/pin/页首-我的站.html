@@ -87,7 +87,11 @@ window.LS_CONFIG = {
      顶栏的白条是「页面定制 CSS 代码」字段里画的，那里只认 html.qb-dark，
      等 document-theme.js 到达再判定的话，暗色用户会先看到一条白顶栏再变黑；
      切页时这一下尤其刺眼（跨页过渡会把两页的顶栏叠在一起比）。
-     逻辑与 document-theme.js 的 darkPref() 完全一致，只是提前执行。 */
+     逻辑与 document-theme.js 的 darkPref() 完全一致，只是提前执行。
+
+     v7.67：浅色也要落类（qb-light）。字段里有一条 @media (prefers-color-scheme:dark)
+     给 html 铺深底，手动选浅色的读者在系统暗色下会先看到一片黑再变白 ——
+     与「手动暗色 + 系统浅色闪白」是同一件事的两面，两条都得钉住。 */
 (function () {
   try {
     var m = localStorage.getItem('qb-dark');
@@ -99,7 +103,9 @@ window.LS_CONFIG = {
     else if (c === 'off') dark = false;
     else dark = !!(window.matchMedia &&
                    window.matchMedia('(prefers-color-scheme: dark)').matches);
-    if (dark) document.documentElement.className += ' qb-dark';
+    var de = document.documentElement;
+    if (de.classList) de.classList.add(dark ? 'qb-dark' : 'qb-light');
+    else de.className += dark ? ' qb-dark' : ' qb-light';
   } catch (e) {}
 })();
 </script>
@@ -233,6 +239,10 @@ window.__qbCssFail = function () {
   n.onerror = function () { window.__qbCssDead = 2; };
   (document.head || document.documentElement).appendChild(n);
 };
+/* 钉版不参与 v7.68 的「等样式」：这里的 <link> 是 head 里的静态标签，浏览器
+   按 render-blocking 处理 —— 它没到位就不会首绘，天然没有「先画一张没样式的」
+   问题。也因为它是钉死的不可变引用，可能停在没有 --qb-css 哨兵的旧版本上，
+   套上哨兵轮询只会白等 3 秒。 */
 </script>
 <link rel="stylesheet" id="qb-theme-css"
       href="https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@b4d070d801f6d41403dd63b114b1bf1b5766be79/css/theme-v7.min.css"

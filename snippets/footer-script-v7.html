@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.67 · 2026-12-06 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.68 · 2026-12-06 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.67 · 2026-12-06 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.68 · 2026-12-06 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -55,7 +55,7 @@
        · QB_VER 跟着这份脚本一起编译、一起发布：它显示的就是「此刻真正在跑的这一版」。
          反过来，页脚的版本号与页首 ?v= 缓存键对不上时，正好一眼看出 CDN 各层没
          同步 —— 这本身就是版本核对最有用的那一条证据。 */
-  var QB_VER = 'v7.67';
+  var QB_VER = 'v7.68';
 
   /* 归档默认指向「当前年月」：/<app>/p/archive/ 根路径实测 404，必须带年月。
      配置里写死的年月下个月就失效，所以链接支持占位符 —— 见 resolveHref。 */
@@ -1366,12 +1366,18 @@
   function syncDarkClass(on) {
     var root = document.documentElement;
     var body = document.body;
+    /* v7.67：qb-light 也要跟着换。首帧预判脚本会落一个类（暗色 .qb-dark / 浅色
+       .qb-light），字段 CSS 靠它定底色；这里如果只动 qb-dark，读者从暗切到浅时
+       qb-light 还留在 html 上，两块规则同时命中 —— 现在后者排后面侥幸没错，
+       但这种「靠书写顺序」的胜负不该留着。 */
     if (on) {
       root.classList.add('qb-dark');
-      if (body) body.classList.add('qb-dark');
+      root.classList.remove('qb-light');
+      if (body) { body.classList.add('qb-dark'); body.classList.remove('qb-light'); }
     } else {
       root.classList.remove('qb-dark');
-      if (body) body.classList.remove('qb-dark');
+      root.classList.add('qb-light');
+      if (body) { body.classList.remove('qb-dark'); body.classList.add('qb-light'); }
     }
     /* 语义状态和类同源（v7.52）：这里同时改 aria-pressed，否则「跟随系统」
        那条路径只改了类、按钮还念着旧状态。按钮没建好（首次 dark.parse 早于顶栏）
@@ -2238,21 +2244,58 @@
 
   /* 列表页只给首页和分类页挂：标签页是 .PostList、归档页是 .entrylistItem，
      结构不同，硬挂会挤在错误的位置。分类页保留并在当前项上高亮，点进来不会「条没了」。 */
+  /* v7.67：这个页面该不该有分类条 —— 只看「位置」，不看名单到了没有。
+     占位要靠它，所以跟画条子的逻辑分开：名单没回来也得先把位置占住。 */
+  function catBarWanted(flow) {
+    if (!flow) return false;
+    if (!catbarCfg().show) return false;
+    if (flow.querySelector('.day')) return true;                 /* 首页列表 */
+    return /\/category\/\d+\.html$/.test(location.pathname);      /* 分类页 */
+  }
+
+  /* 占位块：与条子同高（.qb-catbar 与 .qb-catbar-ph 在 CSS 里共用一组尺寸）。
+     名单是一次同源请求，慢网首访时条子会在闸门放行之后才插进 .forFlow 的头部，
+     把正文整体往下推约 60px —— 读者看到的是「已经能读了，忽然抖一下」。
+     先占住这一块，条子落地时替换它，页面上什么都不动。
+     8 秒自摘：站里一个分类都没有、或请求一直不回来时，不留一块莫名其妙的空白。 */
+  function catBarHold(flow) {
+    var ph = flow.querySelector('.qb-catbar-ph');
+    if (!catBarWanted(flow)) {
+      if (ph && ph.parentNode) ph.parentNode.removeChild(ph);
+      return null;
+    }
+    if (!ph) {
+      ph = mk('div', 'qb-catbar-ph');
+      ph.setAttribute('aria-hidden', 'true');
+      flow.insertBefore(ph, flow.firstChild);
+      setTimeout(function () {
+        if (ph.parentNode) ph.parentNode.removeChild(ph);
+      }, 8000);
+    }
+    return ph;
+  }
+
   function initCatBar() {
     var flow = document.querySelector('#mainContent .forFlow');
     var cfg = catbarCfg();
     var old = document.querySelector('.qb-catbar');
+    var ph = flow ? catBarHold(flow) : null;
     if (!flow || !TAXO.list || !TAXO.list.length || !cfg.show) {
-      /* 配置改成不显示时，上一次渲染留下的条要摘掉（切换配置不用刷新页面之外的动作） */
+      /* 配置改成不显示时，上一次渲染留下的条要摘掉（切换配置不用刷新页面之外的动作）。
+         占位由 catBarHold 管：配置关了它自己摘；名单还没到就继续占着，等下一次进来替换。 */
       if (old && old.parentNode) old.parentNode.removeChild(old);
       return null;
     }
     var isHome = !!flow.querySelector('.day');
     var m = location.pathname.match(/\/category\/(\d+)\.html$/);
-    if (!isHome && !m) return null;
+    if (!isHome && !m) {
+      if (ph && ph.parentNode) ph.parentNode.removeChild(ph);
+      return null;
+    }
     var picked = pickCats(cfg);
     if (!picked.list.length && !cfg.all) {
       if (old && old.parentNode) old.parentNode.removeChild(old);
+      if (ph && ph.parentNode) ph.parentNode.removeChild(ph);
       return null;
     }
     var bar = old;
@@ -2260,7 +2303,13 @@
       bar = mk('nav', 'qb-catbar');
       bar.setAttribute('aria-label', '文章分类');
       bar.setAttribute('data-qb-catbar', '1');
-      flow.insertBefore(bar, flow.firstChild);
+      /* 有占位就顶替它（同高，正文位置不变），没有才插最前 */
+      if (ph && ph.parentNode) {
+        flow.insertBefore(bar, ph);
+        ph.parentNode.removeChild(ph);
+      } else {
+        flow.insertBefore(bar, flow.firstChild);
+      }
       watchCatFade(bar);
     }
     bar.textContent = '';
@@ -3898,6 +3947,20 @@
   var SETTLE_MAX_MS = 1200;      /* 相对首次调用：pending 逐帧等待最多 1.2s */
   var GATE_ABS_MAX_MS = 1500;    /* 绝对上限：与 CSS 1.5s 纯兜底对齐，JS 不得更晚 */
 
+  /* v7.67：闸门还要等外链样式。
+     闸门挡着的 #home 里是整页正文 —— 样式没到就放行，放出来的是一张博客园原生
+     排版的页面，样式一落地整页换装，那一下就是读者说的「闪白」。页首加载器在轮询
+     link.sheet，并把结论写进 window.__qbCss.state（0 等待 / 1 就位 / 2 失败），
+     这里只读，不参与轮询。
+     预算单独给到 3.2s：它和结构无关，慢是 CDN 的事，不该挤占上面 1.2s 那份预算；
+     3.0s 是加载器自己的轮询上限，这里多 200ms 让它先落定。
+     内联/混合安装没有这个对象，cssReady() 直接返回 true，行为不变。 */
+  var CSS_WAIT_MS = 3200;
+  function cssReady() {
+    var c = window.__qbCss;
+    return !c || c.state !== 0;
+  }
+
   /* 解锁首帧闸门（css 字段里的 html:not(.qb-ready) #home / #top_nav）。只允许一次。
      用 classList 而不是 className +=：bundle 的样式注入段也在同一个 <html> 上操作，
      拼字符串会写出 "qb-ready qb-ready" 这种重复类名。 */
@@ -3984,9 +4047,20 @@
     var colPending = !col || !col.children.length;
     /* 分类名单（列表页的筛选条 / 详情页的分类胶囊）也是一次同源请求。
        只在缓存过期后的第一次访问会挂起，命中缓存是同步的，不会走到这里。
-       上限 30 帧（约 500ms）：网络慢就放行，宁可这次少一条分类条，不能让页面干等。 */
+       v7.67：上限从 30 帧（约 500ms）提到 54 帧（约 900ms）。500ms 太紧 ——
+       慢网首访时条子常在放行之后才插到列表顶部，把正文整体往下推一截，
+       就是那种「页面已经能看了，忽然抖一下」。宁可多等这 400ms。
+       再慢就放行，宁可这次少一条分类条，不能让页面干等。 */
     /* 帧数上限只作快速路径；墙钟到点后 pending 一律不再等，直接强制放行。 */
-    if (!timedOut && ((arcPending && n < 60) || (colPending && n < 30) || (TAXO.pending && n < 30))) {
+    if (!timedOut && ((arcPending && n < 60) || (colPending && n < 30) || (TAXO.pending && n < 54))) {
+      requestAnimationFrame(function () { settle(left, n + 1); });
+      return;
+    }
+
+    /* v7.67：样式还没到就继续等 —— 这一条刻意不参与上面的 timedOut。
+       结构、侧栏、分类都已经等过了，但样式没到就放行仍然等于放出一张没换装完的
+       页面（也正是「闪白」的第二条成因）。它只受自己的 3.2s 墙钟约束。 */
+    if (!cssReady() && now < CSS_WAIT_MS) {
       requestAnimationFrame(function () { settle(left, n + 1); });
       return;
     }
@@ -4212,7 +4286,16 @@
      实测最慢的正常页面（首页冷启动）到 1.13s 才齐，所以留到 1.2s；再往后拖，
      吃亏的就是「脚本报错」的那批人 —— 他们等的是这条，不是正常路径。
      CSS 里另有一条 1.5 秒的纯 CSS 兜底，专门用于脚本完全没跑起来的情况。
-     两者必须保持「JS 早于 CSS」，否则脚本还在等结构时 CSS 先把页面放出来了。 */
-  setTimeout(function () { unlock(true); }, 1200);
+     两者必须保持「JS 早于 CSS」，否则脚本还在等结构时 CSS 先把页面放出来了。
+
+     v7.67：这条保险丝也得让位于「外链样式还没到」。样式没到就放行，放出去的
+     还是没换装的页面（settle 里那份等待就白做了），所以样式仍在路上时顺延 ——
+     上限 CSS_WAIT_MS + 400ms，与字段里 3.4s 的兜底对齐；样式判定失败立刻放行，
+     不会让「两源全挂」的读者多等。 */
+  function gateFuse() {
+    if (cssReady() || nowMs() > CSS_WAIT_MS + 400) { unlock(true); return; }
+    setTimeout(gateFuse, 150);
+  }
+  setTimeout(gateFuse, 1200);
 })();
 </script>

@@ -92,6 +92,10 @@ async function open(ctx, C, mainOk) {
         ? route.abort('failed')                                   /* A 里不该被请求 */
         : route.fulfill({ contentType: 'application/javascript', body: BUNDLE });
     }
+    /* v7.68：样式表必须真的给一份 CSS。以前这里落到最后那个 HTML 分支，
+       浏览器拿 HTML 当样式表解析 —— 旧的「link.sheet 存在即成功」判据照样放行，
+       现在闸门认哨兵变量（--qb-css），拿到 HTML 永远读不到，会白等 3 秒。 */
+    if (/\.css(\?|$)/.test(u)) return route.fulfill({ contentType: 'text/css', body: MINCSS });
     if (u.includes('images.cnblogs.com') || u.includes('blog-static')) {
       return route.fulfill({ status: 404, body: '' });
     }

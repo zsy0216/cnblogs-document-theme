@@ -1,11 +1,25 @@
 html{--qb-field:2}
 /* 流苏主题 · 样式外链模式（v7.31 起）
    完整样式由页首从 https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@v7.66/css/theme-v7.min.css 加载，改配色/布局不需要再回来贴这个字段。
-   本字段只保留「必须早于首绘生效」的三段：布局零点 + 顶栏骨架、闸门、跨页过渡。
+   本字段只保留「必须早于首绘生效」的几段：底色 + 布局零点 + 顶栏骨架、闸门、跨页过渡。
    样式或脚本挂了，1.5 秒纯 CSS 兜底放行，不会白屏。 */
 html { background: #fff }
 @media (prefers-color-scheme: dark) {
     html { background: #0d1117 }
+}
+/* 手动选暗色、系统却是浅色时，上面两条都不命中：首帧整屏白底、只有顶栏是暗的，
+   要等外链样式到了才变暗 —— 读者看到的就是「闪一下白」。按类补一条，值与
+   css/theme-v7.css 的 --bg 一致。反向同理：手动选浅色 + 系统暗色时，@media 那条
+   会给深底，用 .qb-light 压回白。两条特异性都是 0,1,1，高于上面的 0,0,1。 */
+html.qb-dark, body.qb-dark { background: #0d1117 }
+html.qb-light, body.qb-light { background: #fff }
+
+/* 滚动条常驻（与 css/theme-v7.css 同一条，这里必须多一份）。
+   右栏那叠卡是博客园 XHR 异步填的，落地瞬间页面从不满一屏涨到两屏；滚动条一出现，
+   可用宽度少 17px，顶栏、正文、右栏一起横移一下。写在外链里就晚了一步 —— 外链到达
+   之前读者已经看过一屏「没有滚动条」的布局。钉在字段里，首帧就是终态宽度。 */
+@media (min-width: 1024px) {
+    html { overflow-y: scroll; scrollbar-gutter: stable }
 }
 
 /* ① 布局零点 + 顶栏。数值与 css/theme-v7.css 的同名规则一致；
@@ -143,6 +157,17 @@ html:not(.qb-ready) #top_nav {
     animation: qb-unlock 0s linear 1.5s forwards
 }
 @keyframes qb-unlock { to { opacity: 1 } }
+
+/* 外链样式还在路上：把兜底往后推。
+   1.5 秒那条的前提是「脚本整包挂了，没人会来放行」；但如果脚本到了、样式慢
+   （CDN 抖一下），1.5 秒一到就是放出一张没样式化的页面，样式落地时整页换装
+   —— 读者看到的那一下就是闪。页首脚本会盯着外链样式，就位或判定失败时摘掉
+   这个类，兜底立刻回到 1.5 秒的语义；掏不掉（脚本没跑）就还是 1.5 秒。
+   3.4 秒与 __qbCss 的轮询上限 3 秒对齐（多 400ms 余量），两个数必须一起改。 */
+html.qb-css-wait:not(.qb-ready) #home,
+html.qb-css-wait:not(.qb-ready) #top_nav {
+    animation-delay: 3.4s
+}
 
 /* ③ 跨页过渡：切页时顶栏原地不动。
       必须写在 render-blocking 的样式里、且早于新页首绘 —— 外链做不到。 */

@@ -19,6 +19,7 @@ const { chromium } = require('playwright-core');
 
 const ROOT = 'E:/Documents/WorkBuddy/2026-10-11-15-08-36/blogcn-nicen-theme/';
 const BUNDLE = fs.readFileSync(ROOT + 'dist/document-theme.js', 'utf8');
+const MINCSS = fs.readFileSync(ROOT + 'css/theme-v7.min.css', 'utf8');
 const HEAD_GENERIC = fs.readFileSync(ROOT + 'dist/paste/页首.html', 'utf8');
 const HEAD_AUTHOR = fs.readFileSync(ROOT + 'dist/author/页首-我的站.html', 'utf8');
 const REPO = 'https://github.com/zsy0216/cnblogs-document-theme';
@@ -57,6 +58,9 @@ async function open(browser, head) {
   p.on('pageerror', (e) => { if (!/Permissions policy/i.test(e.message)) errs.push(e.message); });
   await p.route('**/*', (route) => {
     const u = route.request().url();
+    /* v7.68：样式表要真的给 CSS —— 闸门现在认样式表里的哨兵变量（--qb-css），
+       拿 HTML/JS 当样式表解析的话永远读不到，会白等 3 秒才放行。 */
+    if (/\.css(\?|$)/.test(u)) return route.fulfill({ contentType: 'text/css', body: MINCSS });
     if (/jsdelivr\.net|blog-static\.cnblogs\.com\/files/.test(u)) {
       return route.fulfill({ contentType: 'application/javascript', body: BUNDLE });
     }
