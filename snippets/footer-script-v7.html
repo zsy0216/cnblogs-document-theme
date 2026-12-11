@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.74 · 2026-12-06 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.75 · 2026-12-11 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.74 · 2026-12-06 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.75 · 2026-12-11 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -55,7 +55,7 @@
        · QB_VER 跟着这份脚本一起编译、一起发布：它显示的就是「此刻真正在跑的这一版」。
          反过来，页脚的版本号与页首 ?v= 缓存键对不上时，正好一眼看出 CDN 各层没
          同步 —— 这本身就是版本核对最有用的那一条证据。 */
-  var QB_VER = 'v7.74';
+  var QB_VER = 'v7.75';
 
   /* 归档默认指向「当前年月」：/<app>/p/archive/ 根路径实测 404，必须带年月。
      配置里写死的年月下个月就失效，所以链接支持占位符 —— 见 resolveHref。 */
@@ -1158,7 +1158,12 @@
     ));
     if (!posts.length) { return false; }
 
-    var panel = makePanel('文章列表', '');
+    /* v7.75：分类总览页（/categories）的条目也是 .category-list-item，它们不是文章。
+       原来标题一律写「文章列表 N 篇」，于是「7 个分类」被标成「7 篇」——
+       读的人会以为站里只有 7 篇文章。按页面类型换标题与量词。 */
+    var isCatList = !!document.querySelector('#mainContent .category-list-item');
+
+    var panel = makePanel(isCatList ? '分类' : '文章列表', '');
     var list = mk('ul', 'qb-toc-list');
 
     posts.forEach(function (src) {
@@ -1182,7 +1187,7 @@
     var n = list.children.length;
     list.style.overflowY = 'auto';
     list.style.overscrollBehavior = 'contain';
-    panel.children[0].appendChild(mk('span', 'qb-count', n + ' 篇'));
+    panel.children[0].appendChild(mk('span', 'qb-count', n + (isCatList ? ' 个' : ' 篇')));
 
     left.insertBefore(panel, left.firstChild);
 
@@ -2179,15 +2184,58 @@
     return out;
   }
 
-  function buildReadTime(body) {
+  /* v7.75：发布日期提到标题下的元信息行。
+     园方把日期放在文末 .postDesc 的 #post-date 里（「posted @ 2018-07-27 19:11」），
+     读者在顶部扫读时只看到分类/标签/时长，判断不了这篇文章是新的还是三年前的，
+     得滚到底才能确认。先把日期搬到读者第一眼就能看见的位置。
+
+     只取日期不取时分：「19:11」对判断新旧没有帮助，却会把这一行挤长。
+     data-date-updated 与发布日不同时补一句「更新」，因为对「新旧」这件事，
+     读者真正关心的是最后一次改动 —— 但只在两者确实不同时才加，避免重复一遍。 */
+  function pad2(n) { return String(n).length < 2 ? '0' + n : String(n); }
+
+  function postDateInfo() {
+    var el = document.getElementById('post-date');
+    if (!el) return null;
+    var m = /(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec((el.textContent || '').replace(/\s+/g, ' '));
+    if (!m) return null;
+    var iso = m[1] + '-' + pad2(m[2]) + '-' + pad2(m[3]);
+    var upd = el.getAttribute('data-date-updated') || '';
+    var mu = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(upd);
+    var updIso = mu ? mu[1] + '-' + pad2(mu[2]) + '-' + pad2(mu[3]) : '';
+    if (updIso === iso) updIso = '';
+    return { iso: iso, upd: updIso };
+  }
+
+  function buildPostMeta(body) {
     if (document.querySelector('.qb-readtime')) return;
     var st = postChars(body);
-    if (st.chars < 80) return;          /* 太短不显示：一句话的通知不需要「1 分钟」 */
-    var min = Math.max(1, Math.round(st.units / 350));
+    var d = postDateInfo();
+    /* 太短不显示「1 分钟」——一句话的通知不需要**；但日期照留，它是判断新旧的依据 */
+    var showRT = st.chars >= 80;
+    if (!showRT && !d) return;
+
     var el = mk('div', 'qb-readtime');
-    el.appendChild(mk('span', 'qb-rt-min', '约 ' + min + ' 分钟'));
-    el.appendChild(mk('span', 'qb-rt-sep', '·'));
-    el.appendChild(mk('span', 'qb-rt-word', fmtNum(st.chars) + ' 字'));
+    if (d) {
+      var t = mk('time', 'qb-rt-date', d.iso);
+      t.setAttribute('datetime', d.iso);
+      t.title = '发布于 ' + d.iso;
+      el.appendChild(t);
+      if (showRT) el.appendChild(mk('span', 'qb-rt-sep', '·'));
+    }
+    if (showRT) {
+      var min = Math.max(1, Math.round(st.units / 350));
+      el.appendChild(mk('span', 'qb-rt-min', '约 ' + min + ' 分钟'));
+      el.appendChild(mk('span', 'qb-rt-sep', '·'));
+      el.appendChild(mk('span', 'qb-rt-word', fmtNum(st.chars) + ' 字'));
+    }
+    if (d && d.upd) {
+      var u = mk('time', 'qb-rt-upd', '更新 ' + d.upd);
+      u.setAttribute('datetime', d.upd);
+      u.title = '最后修改于 ' + d.upd;
+      el.appendChild(mk('span', 'qb-rt-sep', '·'));
+      el.appendChild(u);
+    }
     /* 插在标题区之后、正文之前：.postBody 的父节点就是 .post */
     var pb = body.parentNode;
     if (pb && pb.parentNode) pb.parentNode.insertBefore(el, pb);
@@ -2249,12 +2297,321 @@
     body.appendChild(box);
   }
 
+  /* ============ 6.9 文末导航 / 同分类推荐 / 复制链接（v7.75） ============
+     读完就断：没有上一篇/下一篇、没有相关文章、也没有分享入口，想接着读只能退回列表。
+
+     数据只用页面上已有的东西，不新增后端接口：
+       · 上下篇：园方的 #post_next_prev（原生）+ 当前分类页的文章序列（补全）
+       · 推荐：同一个分类页序列里的前 3 条
+     一个必须先说清的事实：园方的 #blog_post_info_block 被本主题整块
+     display:none（连带里面的 #post_next_prev）；而且实测有文章的该节点本身就是空的
+     （同为 2018 年的两篇，一篇有「下一篇」一篇空）。所以原生只能当兜底，
+     真正的数据源是分类页 —— 一次请求同时喂上下篇和推荐。 */
+
+  /* 相对链接补成绝对：DOMParser 造的文档没有 base，取 .href 会得到 about:blank 前缀，
+     只能读 attribute 自己拼。 */
+  function absHref(h) {
+    if (!h) return '';
+    if (/^https?:/i.test(h)) return h;
+    if (h.charAt(0) === '/') return location.origin + h;
+    return h;
+  }
+
+  /* 版权块是文末落款，导航与推荐要排在它前面（先读导航、再看落款）。
+     异步回调晚于版权创建，所以每次插入都得自己找位置。 */
+  function insertBeforeCopyright(body, el) {
+    var cr = body.querySelector('.qb-copyright');
+    if (cr) body.insertBefore(el, cr); else body.appendChild(el);
+  }
+
+  /* v7.75：keywords 末位的分类可能是「父分类 / 子分类」这种写法（园方这样存，
+     如「软件教程 / Hexo」）。整串拿去比对永远等不上名单里的父分类，
+     于是 currentCat 返回 null、文末导航与推荐整条消失。
+     拆开逐段比名字：先整串（原样命中优先），再按斜杠切，先左（父）后右（子）。
+     两个收敛条件：
+     ① 只在末位（分类槽）拆。园方的分类恒在末位，正文里的标签如 TCP/IP、C/C++
+        本身带斜杠，若在中间位置也拆，一旦名单里恰有「TCP」就把标签挂成分类；
+     ② 斜杠两侧都没有空格的，还要求左段本身就是名单里的分类名才拆
+        （「软件教程/Hexo」这种紧凑写法），否则一律当标签。
+     子分类没有独立列表页（园方总览只列父分类、计数已含子分类），
+     所以匹配到父分类就是对的落点。 */
+  function catSegs(name, allowSplit) {
+    var raw = String(name || '').replace(/\s+/g, ' ').trim();
+    var out = [raw];
+    if (!allowSplit || raw.indexOf('/') < 0) return out;
+    var list = TAXO.list || [];
+    function inList(t) {
+      for (var j = 0; j < list.length; j++) if (list[j].n === t) return true;
+      return false;
+    }
+    if (!/\s\/|\/\s/.test(raw) && !inList(raw.split(/\s*\/\s*/)[0])) return out;
+    raw.split(/\s*\/\s*/).forEach(function (s) {
+      s = s.replace(/\s+/g, ' ').trim();
+      if (s && out.indexOf(s) < 0) out.push(s);
+    });
+    return out;
+  }
+
+  function findCat(name, allowSplit) {
+    var list = TAXO.list || [];
+    var segs = catSegs(name, allowSplit);
+    var i, j;
+    for (i = 0; i < segs.length; i++) {
+      for (j = 0; j < list.length; j++) {
+        if (list[j].n === segs[i]) return list[j];
+      }
+    }
+    return null;
+  }
+
+  /* 当前文章的分类：**先查已就绪的分类名单**，再退到标题下那颗分类胶囊。
+     顺序不能反过来：胶囊是异步重画的，脚本跑在前一帧时它要么不存在、
+     要么 href 还指向 /categories 总览（那不是文章列表，解析不出任何条目）。
+     名单在手上时按 keywords 从后往前匹配，结果与胶囊完全一致且不受重绘时机影响。 */
+  function currentCat() {
+    var toks = postKeywords();
+    var i, hit;
+    for (i = toks.length - 1; i >= 0; i--) {
+      hit = findCat(toks[i], i === toks.length - 1);
+      if (hit) return { n: hit.n, u: absHref(hit.u) };
+    }
+    var pill = document.querySelector('.qb-tax-cat');
+    var name = pill ? (pill.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    var href = pill ? (pill.getAttribute('href') || '') : '';
+    if (name && /\/category\//.test(href)) return { n: name, u: absHref(href) };
+    if (!name) return null;
+    var cands = document.querySelectorAll(
+      '#blog-sidecolumn a[href*="/category/"], #sidebar_news a[href*="/category/"]'
+    );
+    for (i = 0; i < cands.length; i++) {
+      var tx = (cands[i].textContent || '').replace(/\s+/g, ' ').trim();
+      var k = tx.indexOf('(');
+      if ((k > 0 ? tx.slice(0, k) : tx).trim() === name) {
+        return { n: name, u: absHref(cands[i].getAttribute('href')) };
+      }
+    }
+    return null;
+  }
+
+  /* 分类页的文章条目：<a class="entrylistItemTitle" href="...">标题</a>，按发布时间倒序。 */
+  function parseCatPosts(html) {
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    var ns = doc.querySelectorAll('.entrylistItemTitle');
+    var out = [];
+    for (var i = 0; i < ns.length; i++) {
+      var t = (ns[i].textContent || '').replace(/\s+/g, ' ').trim();
+      var h = ns[i].getAttribute('href') || '';
+      if (t && h) out.push({ t: t, h: absHref(h) });
+    }
+    return out;
+  }
+
+  function fetchCatPosts(cat, cb) {
+    var path = cat.u.replace(/^https?:\/\/[^/]+/, '');
+    var key = CATPOST_KEY + location.host + path;
+    var hit = STORE.get(key);
+    if (hit instanceof Array && hit.length) { cb(hit); return; }
+    if (!window.fetch || !window.DOMParser) { cb(null); return; }
+    fetch(cat.u, { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.text() : ''; })
+      .then(function (html) {
+        var list = html ? parseCatPosts(html) : null;
+        /* 解析不出条目多半是园方改了模板：不缓存空结果，下次还能重试 */
+        if (list && list.length) { STORE.set(key, list); cb(list); } else { cb(null); }
+      })
+      .catch(function () { cb(null); });
+  }
+
+  /* 园方上下篇是「» 下一篇： <a>标题</a>」这种混排，方向只能看链接前面的文本节点。
+     往前找时遇到别的锚点或 <br> 必须停：上一条的标题本身也是文本，
+     一路爬上去会让「下一篇」那条读到上一行的「上一篇：」，方向就反了。 */
+  function readNativeNav() {
+    var out = { prev: null, next: null };
+    var np = document.getElementById('post_next_prev');
+    if (!np) return out;
+    var links = np.querySelectorAll('a[href*="/p/"]');
+    for (var i = 0; i < links.length; i++) {
+      var a = links[i];
+      if (/p_n_p_prefix/.test(a.className || '')) continue;   /* 箭头本身也是链接 */
+      var t = (a.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!t) continue;
+      var ctx = '', n = a.previousSibling;
+      while (n) {
+        if (n.nodeType === 1 && /^(A|BR)$/i.test(n.tagName)) break;
+        ctx = (n.textContent || '') + ctx;
+        n = n.previousSibling;
+      }
+      var dir = /上一篇/.test(ctx) ? 'prev' : (/下一篇/.test(ctx) ? 'next' : '');
+      if (dir && !out[dir]) out[dir] = { t: t, h: absHref(a.getAttribute('href')) };
+    }
+    return out;
+  }
+
+  function navCard(dir, item) {
+    var a = mk('a', 'qb-pn');
+    a.href = absHref(item.h);
+    a.title = dir + '：' + item.t;
+    a.appendChild(mk('span', 'qb-pn-dir', dir));
+    a.appendChild(mk('span', 'qb-pn-t', item.t));
+    return a;
+  }
+
+  function renderRelated(body, list, cur, cat) {
+    if (document.querySelector('.qb-related')) return;
+    var picks = [];
+    for (var i = 0; i < list.length && picks.length < 3; i++) {
+      if (absHref(list[i].h) === cur) continue;
+      picks.push(list[i]);
+    }
+    if (!picks.length) return;
+
+    var box = mk('aside', 'qb-related');
+    var hd = mk('div', 'qb-related-hd');
+    hd.appendChild(mk('span', 'qb-related-h', '同分类推荐'));
+    var more = mk('a', 'qb-related-more', cat.n + ' ›');
+    more.href = cat.u;
+    more.title = '查看「' + cat.n + '」全部文章';
+    hd.appendChild(more);
+    box.appendChild(hd);
+
+    var ul = mk('ul', 'qb-related-list');
+    picks.forEach(function (p) {
+      var li = mk('li');
+      /* qb-rl 只是给 CSS 一个钩子：暗色那条「正文链接一律 accent」的规则带 !important，
+         而主题自建节点按规定不能再用 !important 去顶，只能在那条规则的 :not() 里让位。 */
+      var a = mk('a', 'qb-rl', p.t);
+      a.href = absHref(p.h);
+      a.title = p.t;
+      li.appendChild(a);
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    insertBeforeCopyright(body, box);
+  }
+
+  function buildPostNav(body) {
+    var nat = readNativeNav();
+    var cur = location.origin + location.pathname;
+    var nav = null;
+
+    function drawNav(prev, next) {
+      if (!prev && !next) return;
+      if (!nav) {
+        nav = mk('nav', 'qb-postnav');
+        nav.setAttribute('aria-label', '文章导航');
+        insertBeforeCopyright(body, nav);
+      }
+      nav.textContent = '';
+      if (prev) nav.appendChild(navCard('上一篇', prev));
+      if (next) nav.appendChild(navCard('下一篇', next));
+      nav.setAttribute('data-n', prev && next ? '2' : '1');
+    }
+
+    /* 原生先画：首帧就有，不用等网络；分类页回来后再补缺的一侧 */
+    if (nat.prev || nat.next) drawNav(nat.prev, nat.next);
+
+    function start() {
+      var cat = currentCat();
+      if (!cat) return;
+      fetchCatPosts(cat, function (list) {
+        if (!list) return;
+        var prev = nat.prev, next = nat.next;
+        var idx = -1;
+        for (var i = 0; i < list.length; i++) {
+          if (absHref(list[i].h) === cur) { idx = i; break; }
+        }
+        /* 分类页按发布时间倒序：idx-1 是更新的一篇（= 下一篇），idx+1 是更早的（= 上一篇）。
+           当前文章不在第一页（分类超过一页）时 idx 为 -1，那就只用原生数据，不硬凑。 */
+        if (idx > -1) {
+          if (!next && idx > 0) next = list[idx - 1];
+          if (!prev && idx + 1 < list.length) prev = list[idx + 1];
+        }
+        drawNav(prev, next);
+        renderRelated(body, list, cur, cat);
+      });
+    }
+
+    /* 首次进站时分类名单还没到手，那颗分类胶囊指向的是 /categories 总览
+       （不是文章列表），currentCat 会返回 null。等名单到齐、胶囊重画之后再来一次。 */
+    if (TAXO.done) start(); else loadCats(start);
+  }
+
+  /* 复制链接：手机/微信里转发，比让人从地址栏复制省事。
+     放标题旁而不是文末 —— 读到一半想分享时不用先滚到底。
+     剪贴板 API 要安全上下文（园方全站 https），失败退 execCommand。 */
+  var ICON_LINK = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" ' +
+    'focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" ' +
+    'stroke-linecap="round"><path d="M6.6 9.4a2.9 2.9 0 0 0 4.1 0l2-2a2.9 2.9 0 0 0-4.1-4.1l-.9.9"/>' +
+    '<path d="M9.4 6.6a2.9 2.9 0 0 0-4.1 0l-2 2a2.9 2.9 0 0 0 4.1 4.1l.9-.9"/></svg>';
+
+  function legacyCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:-9999px;left:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch (e) { return false; }
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(
+        function () { return true; },
+        function () { return legacyCopy(text); }
+      );
+    }
+    return Promise.resolve(legacyCopy(text));
+  }
+
+  function buildCopyBtn() {
+    var title = document.querySelector('#post_detail .postTitle');
+    if (!title || title.querySelector('.qb-copy')) return;
+    var a = title.querySelector('#cb_post_title_url');
+    var url = (a && /^https?:/i.test(a.getAttribute('href') || '') ? a.getAttribute('href') : location.href)
+      .split('#')[0].split('?')[0];
+
+    var b = mk('button', 'qb-copy');
+    b.type = 'button';
+    b.title = '复制本文链接';
+    b.setAttribute('aria-label', '复制本文链接');
+    b.innerHTML = ICON_LINK;                  /* 纯静态图标，无外部输入 */
+    var lab = mk('span', 'qb-copy-t', '复制');
+    b.appendChild(lab);
+
+    var timer = 0;
+    function flash(ok) {
+      lab.textContent = ok ? '已复制' : '复制失败';
+      b.classList.toggle('qb-copy-ok', ok);
+      b.classList.toggle('qb-copy-err', !ok);
+      b.setAttribute('aria-label', ok ? '链接已复制' : '复制失败，请手动复制地址栏');
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        lab.textContent = '复制';
+        b.classList.remove('qb-copy-ok', 'qb-copy-err');
+        b.setAttribute('aria-label', '复制本文链接');
+      }, 1600);
+    }
+
+    b.addEventListener('click', function () {
+      copyText(url).then(flash);
+    });
+    title.appendChild(b);
+  }
+
   function enhancePost() {
     var body = document.getElementById('cnblogs_post_body');
     if (!body) return;
-    /* 顺序固定：先算字数，再插版权 */
-    buildReadTime(body);
+    /* 顺序固定：先算字数，再插版权；导航与推荐要排在版权之前，
+       所以它们必须在版权块创建前调用（同步部分），异步补的那次自己找位置。 */
+    buildPostMeta(body);
     buildAnchors(body);
+    buildCopyBtn();
+    buildPostNav(body);
     buildCopyright(body);
   }
 
@@ -2378,6 +2735,9 @@
      （catFailAge 里已做过期删除），不登记进 reg —— 它要的是「距离失败多久」而不是
      数据，套统一结构反而不自然。 */
   var CAT_KEY = STORE.register('qb-cats-v2:', 2, 7 * 24 * 3600 * 1000);
+  /* 分类页文章序列（文末上下篇 + 同分类推荐共用）。6 小时：新发一篇之后，
+     最多半天就该在别人的「同分类推荐」里出现，不必等一周。 */
+  var CATPOST_KEY = STORE.register('qb-catposts-v1:', 1, 6 * 3600 * 1000);
   var CAT_FAIL_KEY = 'qb-cats-fail-v2:';
   var CAT_TTL = 7 * 24 * 3600 * 1000;
   /* 失败负缓存 1 小时：名单抓不到时，读者每次进站都会再打一次同一个必挂的请求
@@ -2518,17 +2878,16 @@
   }
 
   /* 末位是分类这条只在名单没到手时当临时判据；名单到手就按名字从后往前核对，
-     核对不上说明末位其实是标签，整条降级成标签 —— 宁可少一个分类，不要挂错分类。 */
+     核对不上说明末位其实是标签，整条降级成标签 —— 宁可少一个分类，不要挂错分类。
+     「父分类 / 子分类」由 findCat 负责拆段比对（v7.75），否则这条整串比对会漏。 */
   function splitTaxo(toks) {
     var list = TAXO.list || [];
     var tags = toks.slice();
-    var cat = null, i, j;
+    var cat = null, hit, i;
     if (list.length) {
       for (i = toks.length - 1; i >= 0; i--) {
-        for (j = 0; j < list.length; j++) {
-          if (list[j].n === toks[i]) { cat = list[j]; break; }
-        }
-        if (cat) { tags.splice(i, 1); break; }
+        hit = findCat(toks[i], i === toks.length - 1);
+        if (hit) { cat = hit; tags.splice(i, 1); break; }
       }
     } else if (!TAXO.done && toks.length) {
       cat = { n: toks[toks.length - 1], u: HOME + 'categories', c: 0 };

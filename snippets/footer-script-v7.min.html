@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.74 · 2026-12-06 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.75 · 2026-12-11 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -17,7 +17,7 @@ while (parts.length && /^博客园$/.test(parts[parts.length - 1])) parts.pop();
 return parts.length ? parts[parts.length - 1] : '';
 })();
 var REPO = 'https://github.com/zsy0216/cnblogs-document-theme';
-var QB_VER = 'v7.74';
+var QB_VER = 'v7.75';
 var NOW = new Date();
 function resolveHref(h) {
 return String(h == null ? '' : h).replace(/\{(ym|y|m)\}/g, function (_, k) {
@@ -777,7 +777,8 @@ var posts = [].slice.call(document.querySelectorAll(
 '#mainContent .category-list-item a'
 ));
 if (!posts.length) { return false; }
-var panel = makePanel('文章列表', '');
+var isCatList = !!document.querySelector('#mainContent .category-list-item');
+var panel = makePanel(isCatList ? '分类' : '文章列表', '');
 var list = mk('ul', 'qb-toc-list');
 posts.forEach(function (src) {
 var txt = (src.textContent || '').replace(/\[\s*置顶\s*\]/g, '').replace(/\s+/g, ' ').trim();
@@ -798,7 +799,7 @@ panel.appendChild(list);
 var n = list.children.length;
 list.style.overflowY = 'auto';
 list.style.overscrollBehavior = 'contain';
-panel.children[0].appendChild(mk('span', 'qb-count', n + ' 篇'));
+panel.children[0].appendChild(mk('span', 'qb-count', n + (isCatList ? ' 个' : ' 篇')));
 left.insertBefore(panel, left.firstChild);
 fitPostList(list, panel);
 watchOverflow(list, function () { fitPostList(list, panel); });
@@ -1453,15 +1454,46 @@ out += s.charAt(i);
 }
 return out;
 }
-function buildReadTime(body) {
+function pad2(n) { return String(n).length < 2 ? '0' + n : String(n); }
+function postDateInfo() {
+var el = document.getElementById('post-date');
+if (!el) return null;
+var m = /(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec((el.textContent || '').replace(/\s+/g, ' '));
+if (!m) return null;
+var iso = m[1] + '-' + pad2(m[2]) + '-' + pad2(m[3]);
+var upd = el.getAttribute('data-date-updated') || '';
+var mu = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(upd);
+var updIso = mu ? mu[1] + '-' + pad2(mu[2]) + '-' + pad2(mu[3]) : '';
+if (updIso === iso) updIso = '';
+return { iso: iso, upd: updIso };
+}
+function buildPostMeta(body) {
 if (document.querySelector('.qb-readtime')) return;
 var st = postChars(body);
-if (st.chars < 80) return;
-var min = Math.max(1, Math.round(st.units / 350));
+var d = postDateInfo();
+var showRT = st.chars >= 80;
+if (!showRT && !d) return;
 var el = mk('div', 'qb-readtime');
+if (d) {
+var t = mk('time', 'qb-rt-date', d.iso);
+t.setAttribute('datetime', d.iso);
+t.title = '发布于 ' + d.iso;
+el.appendChild(t);
+if (showRT) el.appendChild(mk('span', 'qb-rt-sep', '·'));
+}
+if (showRT) {
+var min = Math.max(1, Math.round(st.units / 350));
 el.appendChild(mk('span', 'qb-rt-min', '约 ' + min + ' 分钟'));
 el.appendChild(mk('span', 'qb-rt-sep', '·'));
 el.appendChild(mk('span', 'qb-rt-word', fmtNum(st.chars) + ' 字'));
+}
+if (d && d.upd) {
+var u = mk('time', 'qb-rt-upd', '更新 ' + d.upd);
+u.setAttribute('datetime', d.upd);
+u.title = '最后修改于 ' + d.upd;
+el.appendChild(mk('span', 'qb-rt-sep', '·'));
+el.appendChild(u);
+}
 var pb = body.parentNode;
 if (pb && pb.parentNode) pb.parentNode.insertBefore(el, pb);
 }
@@ -1507,11 +1539,250 @@ box.appendChild(p2);
 box.appendChild(mk('p', 'qb-cr-tip', '文章均为个人实践总结，转载请注明作者与原文链接。'));
 body.appendChild(box);
 }
+function absHref(h) {
+if (!h) return '';
+if (/^https?:/i.test(h)) return h;
+if (h.charAt(0) === '/') return location.origin + h;
+return h;
+}
+function insertBeforeCopyright(body, el) {
+var cr = body.querySelector('.qb-copyright');
+if (cr) body.insertBefore(el, cr); else body.appendChild(el);
+}
+function catSegs(name, allowSplit) {
+var raw = String(name || '').replace(/\s+/g, ' ').trim();
+var out = [raw];
+if (!allowSplit || raw.indexOf('/') < 0) return out;
+var list = TAXO.list || [];
+function inList(t) {
+for (var j = 0; j < list.length; j++) if (list[j].n === t) return true;
+return false;
+}
+if (!/\s\/|\/\s/.test(raw) && !inList(raw.split(/\s*\/\s*/)[0])) return out;
+raw.split(/\s*\/\s*/).forEach(function (s) {
+s = s.replace(/\s+/g, ' ').trim();
+if (s && out.indexOf(s) < 0) out.push(s);
+});
+return out;
+}
+function findCat(name, allowSplit) {
+var list = TAXO.list || [];
+var segs = catSegs(name, allowSplit);
+var i, j;
+for (i = 0; i < segs.length; i++) {
+for (j = 0; j < list.length; j++) {
+if (list[j].n === segs[i]) return list[j];
+}
+}
+return null;
+}
+function currentCat() {
+var toks = postKeywords();
+var i, hit;
+for (i = toks.length - 1; i >= 0; i--) {
+hit = findCat(toks[i], i === toks.length - 1);
+if (hit) return { n: hit.n, u: absHref(hit.u) };
+}
+var pill = document.querySelector('.qb-tax-cat');
+var name = pill ? (pill.textContent || '').replace(/\s+/g, ' ').trim() : '';
+var href = pill ? (pill.getAttribute('href') || '') : '';
+if (name && /\/category\//.test(href)) return { n: name, u: absHref(href) };
+if (!name) return null;
+var cands = document.querySelectorAll(
+'#blog-sidecolumn a[href*="/category/"], #sidebar_news a[href*="/category/"]'
+);
+for (i = 0; i < cands.length; i++) {
+var tx = (cands[i].textContent || '').replace(/\s+/g, ' ').trim();
+var k = tx.indexOf('(');
+if ((k > 0 ? tx.slice(0, k) : tx).trim() === name) {
+return { n: name, u: absHref(cands[i].getAttribute('href')) };
+}
+}
+return null;
+}
+function parseCatPosts(html) {
+var doc = new DOMParser().parseFromString(html, 'text/html');
+var ns = doc.querySelectorAll('.entrylistItemTitle');
+var out = [];
+for (var i = 0; i < ns.length; i++) {
+var t = (ns[i].textContent || '').replace(/\s+/g, ' ').trim();
+var h = ns[i].getAttribute('href') || '';
+if (t && h) out.push({ t: t, h: absHref(h) });
+}
+return out;
+}
+function fetchCatPosts(cat, cb) {
+var path = cat.u.replace(/^https?:\/\/[^/]+/, '');
+var key = CATPOST_KEY + location.host + path;
+var hit = STORE.get(key);
+if (hit instanceof Array && hit.length) { cb(hit); return; }
+if (!window.fetch || !window.DOMParser) { cb(null); return; }
+fetch(cat.u, { credentials: 'same-origin' })
+.then(function (r) { return r.ok ? r.text() : ''; })
+.then(function (html) {
+var list = html ? parseCatPosts(html) : null;
+if (list && list.length) { STORE.set(key, list); cb(list); } else { cb(null); }
+})
+.catch(function () { cb(null); });
+}
+function readNativeNav() {
+var out = { prev: null, next: null };
+var np = document.getElementById('post_next_prev');
+if (!np) return out;
+var links = np.querySelectorAll('a[href*="/p/"]');
+for (var i = 0; i < links.length; i++) {
+var a = links[i];
+if (/p_n_p_prefix/.test(a.className || '')) continue;
+var t = (a.textContent || '').replace(/\s+/g, ' ').trim();
+if (!t) continue;
+var ctx = '', n = a.previousSibling;
+while (n) {
+if (n.nodeType === 1 && /^(A|BR)$/i.test(n.tagName)) break;
+ctx = (n.textContent || '') + ctx;
+n = n.previousSibling;
+}
+var dir = /上一篇/.test(ctx) ? 'prev' : (/下一篇/.test(ctx) ? 'next' : '');
+if (dir && !out[dir]) out[dir] = { t: t, h: absHref(a.getAttribute('href')) };
+}
+return out;
+}
+function navCard(dir, item) {
+var a = mk('a', 'qb-pn');
+a.href = absHref(item.h);
+a.title = dir + '：' + item.t;
+a.appendChild(mk('span', 'qb-pn-dir', dir));
+a.appendChild(mk('span', 'qb-pn-t', item.t));
+return a;
+}
+function renderRelated(body, list, cur, cat) {
+if (document.querySelector('.qb-related')) return;
+var picks = [];
+for (var i = 0; i < list.length && picks.length < 3; i++) {
+if (absHref(list[i].h) === cur) continue;
+picks.push(list[i]);
+}
+if (!picks.length) return;
+var box = mk('aside', 'qb-related');
+var hd = mk('div', 'qb-related-hd');
+hd.appendChild(mk('span', 'qb-related-h', '同分类推荐'));
+var more = mk('a', 'qb-related-more', cat.n + ' ›');
+more.href = cat.u;
+more.title = '查看「' + cat.n + '」全部文章';
+hd.appendChild(more);
+box.appendChild(hd);
+var ul = mk('ul', 'qb-related-list');
+picks.forEach(function (p) {
+var li = mk('li');
+var a = mk('a', 'qb-rl', p.t);
+a.href = absHref(p.h);
+a.title = p.t;
+li.appendChild(a);
+ul.appendChild(li);
+});
+box.appendChild(ul);
+insertBeforeCopyright(body, box);
+}
+function buildPostNav(body) {
+var nat = readNativeNav();
+var cur = location.origin + location.pathname;
+var nav = null;
+function drawNav(prev, next) {
+if (!prev && !next) return;
+if (!nav) {
+nav = mk('nav', 'qb-postnav');
+nav.setAttribute('aria-label', '文章导航');
+insertBeforeCopyright(body, nav);
+}
+nav.textContent = '';
+if (prev) nav.appendChild(navCard('上一篇', prev));
+if (next) nav.appendChild(navCard('下一篇', next));
+nav.setAttribute('data-n', prev && next ? '2' : '1');
+}
+if (nat.prev || nat.next) drawNav(nat.prev, nat.next);
+function start() {
+var cat = currentCat();
+if (!cat) return;
+fetchCatPosts(cat, function (list) {
+if (!list) return;
+var prev = nat.prev, next = nat.next;
+var idx = -1;
+for (var i = 0; i < list.length; i++) {
+if (absHref(list[i].h) === cur) { idx = i; break; }
+}
+if (idx > -1) {
+if (!next && idx > 0) next = list[idx - 1];
+if (!prev && idx + 1 < list.length) prev = list[idx + 1];
+}
+drawNav(prev, next);
+renderRelated(body, list, cur, cat);
+});
+}
+if (TAXO.done) start(); else loadCats(start);
+}
+var ICON_LINK = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" ' +
+'focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" ' +
+'stroke-linecap="round"><path d="M6.6 9.4a2.9 2.9 0 0 0 4.1 0l2-2a2.9 2.9 0 0 0-4.1-4.1l-.9.9"/>' +
+'<path d="M9.4 6.6a2.9 2.9 0 0 0-4.1 0l-2 2a2.9 2.9 0 0 0 4.1 4.1l.9-.9"/></svg>';
+function legacyCopy(text) {
+try {
+var ta = document.createElement('textarea');
+ta.value = text;
+ta.setAttribute('readonly', '');
+ta.style.cssText = 'position:fixed;top:-9999px;left:0;opacity:0';
+document.body.appendChild(ta);
+ta.select();
+var ok = document.execCommand('copy');
+document.body.removeChild(ta);
+return ok;
+} catch (e) { return false; }
+}
+function copyText(text) {
+if (navigator.clipboard && navigator.clipboard.writeText) {
+return navigator.clipboard.writeText(text).then(
+function () { return true; },
+function () { return legacyCopy(text); }
+);
+}
+return Promise.resolve(legacyCopy(text));
+}
+function buildCopyBtn() {
+var title = document.querySelector('#post_detail .postTitle');
+if (!title || title.querySelector('.qb-copy')) return;
+var a = title.querySelector('#cb_post_title_url');
+var url = (a && /^https?:/i.test(a.getAttribute('href') || '') ? a.getAttribute('href') : location.href)
+.split('#')[0].split('?')[0];
+var b = mk('button', 'qb-copy');
+b.type = 'button';
+b.title = '复制本文链接';
+b.setAttribute('aria-label', '复制本文链接');
+b.innerHTML = ICON_LINK;
+var lab = mk('span', 'qb-copy-t', '复制');
+b.appendChild(lab);
+var timer = 0;
+function flash(ok) {
+lab.textContent = ok ? '已复制' : '复制失败';
+b.classList.toggle('qb-copy-ok', ok);
+b.classList.toggle('qb-copy-err', !ok);
+b.setAttribute('aria-label', ok ? '链接已复制' : '复制失败，请手动复制地址栏');
+clearTimeout(timer);
+timer = setTimeout(function () {
+lab.textContent = '复制';
+b.classList.remove('qb-copy-ok', 'qb-copy-err');
+b.setAttribute('aria-label', '复制本文链接');
+}, 1600);
+}
+b.addEventListener('click', function () {
+copyText(url).then(flash);
+});
+title.appendChild(b);
+}
 function enhancePost() {
 var body = document.getElementById('cnblogs_post_body');
 if (!body) return;
-buildReadTime(body);
+buildPostMeta(body);
 buildAnchors(body);
+buildCopyBtn();
+buildPostNav(body);
 buildCopyright(body);
 }
 var STORE_VER = 1;
@@ -1581,6 +1852,7 @@ if (k.indexOf(deadPrefix[j]) === 0) STORE.del(k);
 } catch (e) { }
 }
 var CAT_KEY = STORE.register('qb-cats-v2:', 2, 7 * 24 * 3600 * 1000);
+var CATPOST_KEY = STORE.register('qb-catposts-v1:', 1, 6 * 3600 * 1000);
 var CAT_FAIL_KEY = 'qb-cats-fail-v2:';
 var CAT_TTL = 7 * 24 * 3600 * 1000;
 var CAT_FAIL_TTL = 3600 * 1000;
@@ -1690,13 +1962,11 @@ return HOME + 'tag/' + encodeURIComponent(name);
 function splitTaxo(toks) {
 var list = TAXO.list || [];
 var tags = toks.slice();
-var cat = null, i, j;
+var cat = null, hit, i;
 if (list.length) {
 for (i = toks.length - 1; i >= 0; i--) {
-for (j = 0; j < list.length; j++) {
-if (list[j].n === toks[i]) { cat = list[j]; break; }
-}
-if (cat) { tags.splice(i, 1); break; }
+hit = findCat(toks[i], i === toks.length - 1);
+if (hit) { cat = hit; tags.splice(i, 1); break; }
 }
 } else if (!TAXO.done && toks.length) {
 cat = { n: toks[toks.length - 1], u: HOME + 'categories', c: 0 };

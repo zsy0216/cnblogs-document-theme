@@ -22,6 +22,25 @@ const THEME_CSS = fs.readFileSync(ROOT + 'css/theme-v7.min.css', 'utf8');
 const PARA = '这是一段用来凑字数的正文，讨论的是 ArrayList 的扩容与随机访问。'.repeat(12);
 const CODE = ['public class A {', '    int n = 1;', '}'].join('\n');
 
+/* v7.75：园方上下篇的真实写法（箭头本身也是链接，方向只能看链接前面的文本节点） */
+const NATIVE_NAV = `<div id="post_next_prev"><a class="p_n_p_prefix" href="https://www.cnblogs.com/zhangshuaiyin/p/prev.html">« </a> 上一篇： <a href="https://www.cnblogs.com/zhangshuaiyin/p/prev.html" title="发布于 2021-07-20 10:00">上一篇的标题</a><br/><a class="p_n_p_prefix" href="https://www.cnblogs.com/zhangshuaiyin/p/next.html">» </a> 下一篇： <a href="https://www.cnblogs.com/zhangshuaiyin/p/next.html" title="发布于 2021-07-25 10:00">下一篇的标题</a></div>`;
+
+/* 分类总览页：侧栏名单与筛选条都从 .category-list-item 解析 */
+const CATS_PAGE = `<!doctype html><html><body><div id="mainContent">
+<div class="category-block"><ul class="category-link-list">
+<li class="category-list-item"><a href="https://www.cnblogs.com/zhangshuaiyin/category/1348147.html">软件教程(9)</a></li>
+<li class="category-list-item"><a href="https://www.cnblogs.com/zhangshuaiyin/category/2540496.html">后端(34)</a></li>
+</ul></div></div></body></html>`;
+
+/* 单分类文章列表：按发布时间倒序，当前文章排在第二条 */
+const CAT_ARTICLES = `<!doctype html><html><body><div id="mainContent">
+<div class="entrylist">
+<a class="entrylistItemTitle" href="https://www.cnblogs.com/zhangshuaiyin/p/newer.html">更新的一篇</a>
+<a class="entrylistItemTitle" href="https://www.cnblogs.com/zhangshuaiyin/p/fake.html">ArrayList 深入浅出</a>
+<a class="entrylistItemTitle" href="https://www.cnblogs.com/zhangshuaiyin/p/older1.html">更早的一篇</a>
+<a class="entrylistItemTitle" href="https://www.cnblogs.com/zhangshuaiyin/p/older2.html">更早的另一篇</a>
+</div></div></body></html>`;
+
 const FAKE = `<!doctype html><html><head><meta charset="utf-8">
 <title>ArrayList 深入浅出 - 我的博客 - 博客园</title></head><body>
 <div id="page_begin_html"></div>
@@ -85,11 +104,26 @@ async function open(browser, opts = {}) {
   p.on('pageerror', (e) => { if (!/Permissions policy/i.test(e.message)) errs.push(e.message); });
   const cfg = opts.config || '';
   let html = cfg ? FAKE.replace('<div id="page_begin_html">', cfg + '<div id="page_begin_html">') : FAKE;
+  /* v7.75 的导航/推荐要文章带分类（meta keywords 末位）与分类页数据才触发。
+     只在需要的用例里打开，避免改变既有用例的页面内容。 */
+  if (opts.nav) {
+    const kw = opts.keywords || 'Java,软件教程';
+    html = html
+      .replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta name="keywords" content="' + kw + '">')
+      .replace('<div id="post_next_prev"></div>',
+        opts.nav === 'native' ? NATIVE_NAV : '<div id="post_next_prev"></div>');
+  }
   if (opts.cssInBody) html = html.replace('</body>', '<style>' + THEME_CSS + '</style></body>');
   await p.route('**/*', (route) => {
     const u = route.request().url();
     if (u.endsWith('/document-theme.js')) {
       return route.fulfill({ contentType: 'application/javascript', body: BUNDLE });
+    }
+    if (opts.nav && /\/categories$/.test(u)) {
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', body: CATS_PAGE });
+    }
+    if (opts.nav && /\/category\/1348147\.html$/.test(u)) {
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', body: CAT_ARTICLES });
     }
     if (u.includes('images.cnblogs.com') || u.includes('blog-static')) {
       return route.fulfill({ status: 404, body: '' });
@@ -117,9 +151,14 @@ async function open(browser, opts = {}) {
       const hs = body.querySelectorAll('h2, h3');
       const anchors = body.querySelectorAll('.qb-hanchor');
       const tocLabels = [].slice.call(document.querySelectorAll('.qb-toc-list a')).map((a) => a.textContent);
+      const dt = rt ? rt.querySelector('.qb-rt-date') : null;
       return {
         rtCount: document.querySelectorAll('.qb-readtime').length,
         rtText: rt ? rt.textContent.trim() : '',
+        rtDate: dt ? dt.textContent : null,
+        rtDateAttr: dt ? dt.getAttribute('datetime') : null,
+        rtDateFirst: !!(rt && dt && rt.firstElementChild === dt),
+        rtUpd: rt ? !!rt.querySelector('.qb-rt-upd') : false,
         rtBeforeBody: rt ? !!(rt.compareDocumentPosition(body) & 4) : false,
         heads: hs.length,
         anchors: anchors.length,
@@ -137,7 +176,11 @@ async function open(browser, opts = {}) {
         codeLines: document.querySelectorAll('.qb-cl').length,
       };
     });
-    match('阅读时长文案', r.rtText, /^约 \d+ 分钟·[\d,]+ 字$/);
+    match('元信息行文案（日期 + 时长 + 字数）', r.rtText, /^\d{4}-\d{2}-\d{2}·约 \d+ 分钟·[\d,]+ 字$/);
+    expect('发布日期取到文末 #post-date 的日期部分', r.rtDate, '2021-07-23');
+    expect('发布日期带 machine-readable datetime', r.rtDateAttr, '2021-07-23');
+    truthy('日期排在时长之前（最先看到新旧）', r.rtDateFirst);
+    expect('更新日与发布日相同时不重复显示', r.rtUpd, false);
     expect('阅读时长只有一个', r.rtCount, 1);
     truthy('阅读时长在正文之前', r.rtBeforeBody);
     expect('标题数 = 锚点数', r.anchors, r.heads);
@@ -320,6 +363,202 @@ async function open(browser, opts = {}) {
     truthy('展开面板不出屏: ' + m.popLeft + '~' + m.popRight,
       m.popLeft >= 0 && m.popRight <= 375);
     truthy('色点仍可见(6 个)', await p.evaluate(() => document.querySelectorAll('.qb-theme-dot').length === 6));
+    await ctx.close();
+  }
+
+  /* ---------- 6. 文末上下篇（原生数据） ---------- */
+  console.log('\n[6] 文末上下篇（园方 #post_next_prev）');
+  {
+    const { ctx, p, errs } = await open(browser, { nav: 'native' });
+    await p.waitForTimeout(900);
+    const n = await p.evaluate(() => {
+      const nav = document.querySelector('#cnblogs_post_body .qb-postnav');
+      const cards = nav ? [].slice.call(nav.querySelectorAll('.qb-pn')) : [];
+      const cr = document.querySelector('.qb-copyright');
+      const body = document.getElementById('cnblogs_post_body');
+      return {
+        count: document.querySelectorAll('.qb-postnav').length,
+        n: nav ? nav.getAttribute('data-n') : null,
+        dirs: cards.map((a) => a.querySelector('.qb-pn-dir').textContent),
+        titles: cards.map((a) => a.querySelector('.qb-pn-t').textContent),
+        hrefs: cards.map((a) => a.getAttribute('href')),
+        beforeCr: !!(nav && cr && (nav.compareDocumentPosition(cr) & 4)),
+        crLast: cr ? body.lastElementChild === cr : false,
+        aria: nav ? nav.getAttribute('aria-label') : null,
+      };
+    });
+    expect('上下篇只有一块', n.count, 1);
+    expect('左右两张卡', n.n, '2');
+    expect('方向标签', n.dirs.join('|'), '上一篇|下一篇');
+    expect('标题来自园方节点', n.titles.join('|'), '上一篇的标题|下一篇的标题');
+    expect('链接去 query 后保留', n.hrefs.join('|'),
+      'https://www.cnblogs.com/zhangshuaiyin/p/prev.html|https://www.cnblogs.com/zhangshuaiyin/p/next.html');
+    truthy('导航排在版权之前', n.beforeCr);
+    truthy('版权仍是正文末元素', n.crLast);
+    expect('导航有可读名称', n.aria, '文章导航');
+    expect('无脚本异常', errs.join('|'), '');
+    await ctx.close();
+  }
+
+  /* ---------- 7. 原生为空时靠分类页补全 + 同分类推荐 ---------- */
+  console.log('\n[7] 分类页补全上下篇 + 同分类推荐');
+  {
+    const { ctx, p, errs } = await open(browser, { nav: 'list' });
+    await p.waitForTimeout(1500);
+    const n = await p.evaluate(() => {
+      const nav = document.querySelector('#cnblogs_post_body .qb-postnav');
+      const cards = nav ? [].slice.call(nav.querySelectorAll('.qb-pn')) : [];
+      const rel = document.querySelector('#cnblogs_post_body .qb-related');
+      const items = rel ? [].slice.call(rel.querySelectorAll('.qb-related-list a')) : [];
+      const cr = document.querySelector('.qb-copyright');
+      const body = document.getElementById('cnblogs_post_body');
+      return {
+        n: nav ? nav.getAttribute('data-n') : null,
+        dirs: cards.map((a) => a.querySelector('.qb-pn-dir').textContent),
+        titles: cards.map((a) => a.querySelector('.qb-pn-t').textContent),
+        hrefs: cards.map((a) => a.getAttribute('href')),
+        relCount: items.length,
+        relTitles: items.map((a) => a.textContent),
+        relHrefs: items.map((a) => a.getAttribute('href')),
+        relMore: rel ? (rel.querySelector('.qb-related-more') || {}).textContent : null,
+        relHead: rel ? rel.querySelector('.qb-related-h').textContent : null,
+        beforeCr: !!(rel && cr && (rel.compareDocumentPosition(cr) & 4)),
+        navBeforeRel: !!(nav && rel && (nav.compareDocumentPosition(rel) & 4)),
+        crLast: cr ? body.lastElementChild === cr : false,
+        bodyChildrenTail: [].slice.call(body.children).slice(-3).map((e) => e.className),
+      };
+    });
+    expect('分类页序列补出两张卡', n.n, '2');
+    expect('左「上一篇」右「下一篇」', n.dirs.join('|'), '上一篇|下一篇');
+    expect('左侧是更早的、右侧是更新的', n.titles.join('|'), '更早的一篇|更新的一篇');
+    truthy('分类页链接被补成绝对地址',
+      /^https:\/\/www\.cnblogs\.com\/zhangshuaiyin\/p\/(newer|older1)\.html$/.test(n.hrefs[0]));
+    expect('推荐正好 3 条', n.relCount, 3);
+    expect('推荐不含当前文章', n.relTitles.indexOf('ArrayList 深入浅出'), -1);
+    expect('推荐按分类页顺序', n.relTitles.join('|'), '更新的一篇|更早的一篇|更早的另一篇');
+    expect('推荐标题栏', n.relHead, '同分类推荐');
+    expect('推荐右侧是分类页入口', n.relMore, '软件教程 ›');
+    truthy('推荐排在版权之前', n.beforeCr);
+    truthy('导航在推荐之前', n.navBeforeRel);
+    truthy('版权仍是正文末元素', n.crLast);
+    expect('无脚本异常', errs.join('|'), '');
+    await ctx.close();
+  }
+
+  /* ---------- 8. 复制链接 ---------- */
+  console.log('\n[8] 标题旁复制链接');
+  {
+    const ctx = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      permissions: ['clipboard-read', 'clipboard-write'],
+    });
+    const p = await ctx.newPage();
+    const errs = [];
+    p.on('pageerror', (e) => { if (!/Permissions policy/i.test(e.message)) errs.push(e.message); });
+    await p.route('**/*', (route) => {
+      const u = route.request().url();
+      if (u.endsWith('/document-theme.js')) return route.fulfill({ contentType: 'application/javascript', body: BUNDLE });
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', body: FAKE });
+    });
+    await p.goto('https://www.cnblogs.com/zhangshuaiyin/p/fake.html', { waitUntil: 'load' });
+    await p.addScriptTag({ url: 'https://www.cnblogs.com/document-theme.js' });
+    await p.waitForTimeout(1000);
+
+    const before = await p.evaluate(() => {
+      const b = document.querySelector('#post_detail .postTitle .qb-copy');
+      return {
+        count: document.querySelectorAll('.qb-copy').length,
+        inTitle: !!b && b.parentNode.classList.contains('postTitle'),
+        label: b ? b.getAttribute('aria-label') : null,
+        type: b ? b.getAttribute('type') : null,
+        svg: b ? !!b.querySelector('svg') : false,
+        text: b ? b.textContent.trim() : null,
+      };
+    });
+    expect('复制按钮只有一个', before.count, 1);
+    truthy('按钮在标题行内', before.inTitle);
+    expect('可读名称', before.label, '复制本文链接');
+    expect('不是表单提交按钮', before.type, 'button');
+    truthy('带图标', before.svg);
+    expect('默认文案', before.text, '复制');
+
+    await p.click('#post_detail .qb-copy');
+    await p.waitForTimeout(250);
+    const after = await p.evaluate(async () => {
+      const b = document.querySelector('#post_detail .qb-copy');
+      let clip = '';
+      try { clip = await navigator.clipboard.readText(); } catch (e) { clip = 'ERR'; }
+      return { clip, text: b.textContent.trim(), label: b.getAttribute('aria-label'), ok: b.classList.contains('qb-copy-ok') };
+    });
+    expect('剪贴板写入的是去参数的永久地址', after.clip, 'https://www.cnblogs.com/zhangshuaiyin/p/fake.html');
+    expect('点击后文案变「已复制」', after.text, '已复制');
+    truthy('同时给屏幕阅读器一个反馈', after.label === '链接已复制');
+    truthy('有成功态样式类', after.ok);
+
+    await p.waitForTimeout(1700);
+    const back = await p.evaluate(() => {
+      const b = document.querySelector('#post_detail .qb-copy');
+      return { text: b.textContent.trim(), label: b.getAttribute('aria-label'), ok: b.classList.contains('qb-copy-ok') };
+    });
+    expect('1.6s 后还原文案', back.text, '复制');
+    expect('1.6s 后还原可读名称', back.label, '复制本文链接');
+    expect('1.6s 后摘掉成功态', back.ok, false);
+    expect('无脚本异常', errs.join('|'), '');
+    await ctx.close();
+  }
+
+  /* ---------- 9. keywords 末位是「父分类 / 子分类」 ---------- */
+  /* 园方就把子分类存成「软件教程 / Hexo」，整串比名单永远对不上：
+     分类胶囊会消失、文末导航与推荐整条不出现。线上 10961916 / 10961912 即此类。 */
+  console.log('\n[9] 子分类「父 / 子」写法');
+  {
+    const { ctx, p, errs } = await open(browser, { nav: 'list', keywords: 'hexo,个人博客,软件教程 / Hexo' });
+    await p.waitForTimeout(1500);
+    const n = await p.evaluate(() => {
+      const pill = document.querySelector('#post_detail .qb-tax-cat');
+      const tax = document.querySelector('#post_detail .qb-tax');
+      const nav = document.querySelector('#cnblogs_post_body .qb-postnav');
+      const rel = document.querySelector('#cnblogs_post_body .qb-related');
+      return {
+        pill: pill ? pill.textContent.trim() : null,
+        pillHref: pill ? pill.getAttribute('href') : null,
+        tags: tax ? [].slice.call(tax.querySelectorAll('.qb-tax-tag')).map((a) => a.textContent) : [],
+        n: nav ? nav.getAttribute('data-n') : null,
+        relCount: rel ? rel.querySelectorAll('.qb-related-list a').length : 0,
+        relMore: rel ? rel.querySelector('.qb-related-more').textContent : null,
+      };
+    });
+    expect('分类胶囊取父分类名', n.pill, '软件教程');
+    truthy('胶囊指向父分类列表页', /\/category\/1348147\.html$/.test(n.pillHref));
+    expect('标签里不再留「父 / 子」原串', n.tags.join('|'), 'hexo|个人博客');
+    expect('导航从分类页补齐', n.n, '2');
+    expect('推荐仍是 3 条', n.relCount, 3);
+    expect('推荐入口写父分类', n.relMore, '软件教程 ›');
+    expect('无脚本异常', errs.join('|'), '');
+    await ctx.close();
+  }
+
+  /* ---------- 10. 带斜杠的标签不被当成分类 ---------- */
+  /* 「软件教程 / Hexo」不在末位时不该拆（分类恒在末位），
+     否则名单里碰巧有「软件教程」就把一串标签挂成分类。 */
+  console.log('\n[10] 斜杠只在分类槽拆');
+  {
+    const { ctx, p, errs } = await open(browser, { nav: 'list', keywords: '软件教程 / Hexo,TCP/IP' });
+    await p.waitForTimeout(1500);
+    const n = await p.evaluate(() => {
+      const pill = document.querySelector('#post_detail .qb-tax-cat');
+      const tax = document.querySelector('#post_detail .qb-tax');
+      const nav = document.querySelector('#cnblogs_post_body .qb-postnav');
+      return {
+        pill: pill ? pill.textContent.trim() : null,
+        tags: tax ? [].slice.call(tax.querySelectorAll('.qb-tax-tag')).map((a) => a.textContent) : [],
+        n: nav ? nav.getAttribute('data-n') : null,
+      };
+    });
+    expect('末位不是分类就不挂分类', n.pill, null);
+    expect('两串都按标签留着', n.tags.join('|'), '软件教程 / Hexo|TCP/IP');
+    expect('也不硬凑文末导航', n.n, null);
+    expect('无脚本异常', errs.join('|'), '');
     await ctx.close();
   }
 

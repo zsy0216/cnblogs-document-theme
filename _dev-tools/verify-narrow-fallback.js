@@ -226,6 +226,7 @@ const probe = (p) => p.evaluate(() => {
         tag: f ? f.tagName : '',
         open: f ? f.open : null,
         summary: f ? f.querySelector('summary').textContent.trim() : '',
+        summaryAria: f ? (f.querySelector('summary').getAttribute('aria-label') || '') : '',
         hasNote: !!body && body.textContent.indexOf('记录笔记') >= 0,
         hasProfile: !!body && !!body.querySelector('#profile_block'),
         profileText: !!body && body.textContent.indexOf('园龄') >= 0,
@@ -237,7 +238,10 @@ const probe = (p) => p.evaluate(() => {
     expect('文章页生成折叠块', d.exists, true);
     expect('是 details', d.tag, 'DETAILS');
     expect('默认收起', d.open, false);
-    expect('标题取配置', d.summary, '公告');
+    /* v7.72 起作者站 notice.title=false：标题不再写「公告」两个字，
+       改显示名片上的名字（现在是「Ep流苏」形态），读屏名称仍是「公告」。 */
+    truthy('标题有名字（title:false 时用昵称）', d.summary.length > 0);
+    expect('读屏名称仍是「公告」', d.summaryAria, '公告');
     expect('内容与侧栏一致', d.hasNote, true);
     expect('剔除个人资料', d.hasProfile, false);
     expect('不残留「园龄」', d.profileText, false);
@@ -261,14 +265,26 @@ const probe = (p) => p.evaluate(() => {
     await ctx.close();
   }
   {
-    /* 公告为空：#blog-news 里只剩 profile_block —— 不该拿「关于我」当公告。
-       页首字段里配了 notice.html，这里连同它一起清掉，模拟「读者没写公告」 */
+    /* 公告正文为空：#blog-news 里只剩 profile_block —— 不该拿「关于我」当公告。
+       v7.71 起作者站是「纯名片」（notice.text=false），正文清空不代表整块不要：
+       头像/名字/签名还要在手机上看得见，所以折叠块照建，只是里面是名片。
+       这里同时钉住「即便走名片分支，也不许把 profile_block 带进来」。 */
     const { ctx, p } = await open(browser, {
       viewport: { width: 768, height: 860 },
       body: POST + SIDEBAR_NO_NOTICE,
       pre: FIELD_PRE + '<script>window.LS_CONFIG.notice.html="";</script>',
     });
-    expect('公告为空不生成', await p.evaluate(() => !!document.getElementById('qb-notice-fold')), false);
+    const has = await p.evaluate(() => {
+      const f = document.getElementById('qb-notice-fold');
+      return {
+        exists: !!f,
+        bare: f ? !!f.querySelector('.qb-notice-bare') : false,
+        profile: f ? !!f.querySelector('#profile_block') : false,
+      };
+    });
+    expect('正文为空时名片仍建折叠块', has.exists, true);
+    truthy('折叠块里是名片形态', has.bare);
+    expect('仍不拿「关于我」当内容', has.profile, false);
     await ctx.close();
   }
 

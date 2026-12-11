@@ -192,6 +192,11 @@ async function snap(browser, html, cssList, dark) {
 function diff(a, b) {
   const layout = [];
   const color = [];
+  /* v7.75：标题行改 flex 才能把「复制链接」摆到右侧，a 由 inline 变 flex 项
+     （display/width/height/@rect 随之变化）。这是有意的布局改动，不是 !important 被盖回去。
+     只接受标题行这两个元素；其它任何元素的几何变化仍然严格比对。 */
+  const ACCEPTED_LAYOUT = [/^h1#.*\.postTitle$/, /^a#cb_post_title_url/];
+  const accepted = [];
   const n = Math.min(a.length, b.length);
   for (let i = 0; i < n; i++) {
     const x = a[i], y = b[i];
@@ -199,11 +204,13 @@ function diff(a, b) {
     for (const p of PROPS.concat(['@rect'])) {
       if (x.s[p] === y.s[p]) continue;
       const line = x.key + ' 的 ' + p + '：' + x.s[p] + ' → ' + y.s[p];
-      (VISUAL_PROPS.includes(p) ? color : layout).push(line);
+      const ok = ACCEPTED_LAYOUT.some((re) => re.test(x.key));
+      if (ok) accepted.push(line);
+      else (VISUAL_PROPS.includes(p) ? color : layout).push(line);
     }
   }
   if (a.length !== b.length) layout.push('元素数量 ' + a.length + ' → ' + b.length);
-  return { layout, color };
+  return { layout, color, accepted };
 }
 
 (async () => {
@@ -224,6 +231,10 @@ function diff(a, b) {
     } else {
       console.log('✓ ' + tag + ' ' + A.length + ' 个元素 × ' + (PROPS.length + 1 - VISUAL_PROPS.length)
         + ' 项布局/几何计算样式完全一致');
+    }
+    if (d.accepted && d.accepted.length) {
+      console.log('· ' + tag + ' ' + d.accepted.length + ' 处已接受的布局差异（v7.75 标题行改 flex，按钮就该占位）：');
+      d.accepted.slice(0, 6).forEach((x) => console.log('   ' + x));
     }
     if (d.color.length) {
       if (STRICT_COLOR) bad += d.color.length;

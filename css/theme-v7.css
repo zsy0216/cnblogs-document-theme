@@ -1,6 +1,6 @@
 /* ============================================================
-   流苏主题 v7.74 · 2026-12-06
-   最近：名片二次收尾（回应作者五条）：签名改为主题紫并换成终端方块光标 —— 实心 ▌ 跟句尾、1s steps(1) 硬闪、打 120ms/字 → 停 1.6s → 删 55ms/字 → 空 350ms 轮播；头像去掉灰外环，改 3px 卡底色间隔 + 淡投影；名字下补 24×2 主题色锚点线（上下各 8px）；名字加 .02em 字距；顶部留白 5→0，整卡 179→164px
+   流苏主题 v7.75 · 2026-12-11
+   最近：文章页三处：元信息行前置发布日期、文末上下篇卡片与同分类推荐、标题旁复制链接；分类总览左栏改「分类 N 个」；修子分类文章（父 / 子写法）拿不到文末导航
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
    ------------------------------------------------------------
@@ -2185,6 +2185,50 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
 }
 /*! imp:vendor | 标题链接园方单独给了颜色，要跟标题一致 */
 #post_detail .postTitle a { color: var(--ink) !important; }
+/* v7.75：标题行改成 flex，只为把「复制链接」摆到右侧。长标题照常换行 ——
+   a 是 flex 项，内部文字正常折行；min-width:0 是必需的，否则长英文串会把按钮挤出容器。 */
+#post_detail .postTitle {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+#post_detail .postTitle > a { flex: 1 1 auto; min-width: 0; }
+
+/* 复制链接（v7.75）：标题右侧的小胶囊，默认低存在感，hover / focus 才亮。
+   放这里而不是文末：读到一半想分享时不用先滚到底。
+   「已复制」是 1.6s 的临时态，之后脚本还原 —— 不给它常驻的强调色，
+   否则读者会以为那是个状态而不是刚发生的反馈。 */
+#post_detail .qb-copy {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 5px 0 0;
+    padding: 5px 9px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--meta);
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    transition: color .15s ease, border-color .15s ease, background .15s ease;
+}
+#post_detail .qb-copy:hover {
+    color: var(--accent-deep);
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+#post_detail .qb-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#post_detail .qb-copy svg { display: block; }
+#post_detail .qb-copy-ok {
+    color: var(--accent-deep);
+    border-color: var(--accent);
+    background: var(--accent-soft);
+}
+#post_detail .qb-copy-err { color: #b3261e; border-color: #b3261e; }
+body.qb-dark #post_detail .qb-copy-err { color: #f85149; border-color: #f85149; }
 /*! imp:vendor | 园方给详情页信息栏写了字号、颜色、外边距、下边框与对齐 */
 #post_detail .postDesc {
     font-size: 12.5px !important;
@@ -2428,6 +2472,15 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     letter-spacing: .01em;
 }
 #post_detail .qb-readtime .qb-rt-sep { color: var(--line); }
+/* 发布日期（v7.75）：比「约 N 分钟 / N 字」重一档 —— 它是读者判断新旧的依据，
+   不是脚注，用 --meta 会和时长混成同一层。tabular-nums 让不同文章的日期位数对齐。 */
+#post_detail .qb-readtime .qb-rt-date {
+    color: var(--body);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+/* 「更新」日期回到辅助层：它不是这篇的生日，是附注 */
+#post_detail .qb-readtime .qb-rt-upd { color: var(--meta); }
 
 /* 6.7 标题锚点（hover 出 #）
    锚点的 # 用 ::before 画：文字直接写进 <a> 会被目录的 textContent 抓走，
@@ -2485,6 +2538,100 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
 }
 #cnblogs_post_body .qb-copyright .qb-cr-tip { color: var(--meta); }
 body.qb-dark #cnblogs_post_body .qb-copyright { border-color: rgba(255, 255, 255, .16); }
+
+/* 6.9 文末上下篇（v7.75）
+   两张并排卡片：左「上一篇」右「下一篇」。只有一侧时（data-n=1）占满整行。
+   底色用 --bg 与正文分开，hover 才上 accent 边框 —— 文末是读者的休息处，
+   导航要看得见但不能抢正文。 */
+#cnblogs_post_body .qb-postnav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 2.2em 0 0;
+}
+#cnblogs_post_body .qb-postnav[data-n="1"] { grid-template-columns: 1fr; }
+#cnblogs_post_body .qb-pn {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    padding: 11px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    text-decoration: none;
+    transition: border-color .15s ease, background .15s ease;
+}
+#cnblogs_post_body .qb-pn:hover { border-color: var(--accent); background: var(--card); }
+#cnblogs_post_body .qb-pn-dir {
+    font-size: 11.5px;
+    letter-spacing: .02em;
+    color: var(--meta);
+}
+#cnblogs_post_body .qb-pn:hover .qb-pn-dir { color: var(--accent-deep); }
+#cnblogs_post_body .qb-pn-t {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1.5;
+    color: var(--ink);
+}
+
+/* 6.10 同分类推荐（v7.75）
+   不做成大卡片：读者刚读完一篇，要的是「下一篇读什么」的选项，
+   不是又一块需要阅读的版式。一行小标题 + 三条链接，单行超长省略。 */
+#cnblogs_post_body .qb-related {
+    margin: 1.6em 0 0;
+    padding: 13px 0 0;
+    border-top: 1px solid var(--line);
+}
+#cnblogs_post_body .qb-related-hd {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 7px;
+}
+#cnblogs_post_body .qb-related-h {
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    color: var(--meta);
+}
+#cnblogs_post_body .qb-related-more {
+    font-size: 12px;
+    color: var(--meta);
+    text-decoration: none;
+}
+#cnblogs_post_body .qb-related-more:hover { color: var(--accent-deep); }
+#cnblogs_post_body .qb-related-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+#cnblogs_post_body .qb-related-list li { margin: 0; padding: 0; }
+#cnblogs_post_body .qb-related-list li + li { margin-top: 6px; }
+#cnblogs_post_body .qb-related-list a {
+    display: block;
+    overflow: hidden;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--body);
+    text-decoration: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#cnblogs_post_body .qb-related-list a:hover { color: var(--accent-deep); }
+
+/* 窄屏：两张上下篇竖排。并排在 360px 宽度下每条只剩 140px，
+   中文标题会被压成两行只有三四个字，读起来比竖排更累。 */
+@media (max-width: 600px) {
+    #cnblogs_post_body .qb-postnav { grid-template-columns: 1fr; }
+    #post_detail .qb-copy { margin-top: 3px; padding: 5px 8px; font-size: 11.5px; }
+}
 
 /* 博客园会给每个标题塞一个「显示目录导航」按钮（.cnblogs-toc-button）。
    桌面端左栏有目录、小屏有底部的目录抽屉，这个按钮只会让标题变成「标题 ≡」，
@@ -3012,16 +3159,19 @@ html:has(> body.qb-dark) {
     background: #0d1117 !important;
 }
 
-/* 博客园默认链接色（#0000ff 之类）在暗底上过暗 */
-/*! imp:guard | 园方给正文、公告、评论链接写了蓝色，暗底上对比不足 */
-body.qb-dark #cnblogs_post_body a,
+/* 博客园默认链接色（#0000ff 之类）在暗底上过暗。
+   v7.75 的上下篇卡片与同分类推荐是「文末 UI」，不是正文里的引用链接：
+   它们的字色由各自的类决定（--ink / --body / --meta），不该被这条一律染成 accent。
+   主题自建节点不许带 !important（audit HARD_ZERO），所以只能在这条规则里用 :not() 让位。 */
+/*! imp:guard | 园方给正文、公告、评论链接写了蓝色，暗底上对比不足，须硬压 */
+body.qb-dark #cnblogs_post_body a:not(.qb-pn):not(.qb-related-more):not(.qb-rl),
 body.qb-dark #sidebar_news a,
 body.qb-dark #blog-comments-placeholder a,
 body.qb-dark .commentform a {
     color: var(--accent) !important;
 }
 /*! imp:guard | 悬停色要压过园方链接的 :hover 与已访问色 */
-body.qb-dark #cnblogs_post_body a:hover,
+body.qb-dark #cnblogs_post_body a:not(.qb-pn):not(.qb-related-more):not(.qb-rl):hover,
 body.qb-dark #sidebar_news a:hover { color: var(--accent-deep) !important; }
 
 /* 正文：引用、行内代码、代码块、表格 —— 按 GitHub Dark 取色 */
@@ -3701,6 +3851,7 @@ html.qb-mmenu-lock body { overflow: hidden !important; }
     .qb-code-bar, .qb-code-more, .qb-hanchor,
     #blog-comments-placeholder, .commentform,
     #footer, #blog_post_info_block, #post_next_prev, #EntryTag,
+    #post_detail .qb-copy, #cnblogs_post_body .qb-postnav, #cnblogs_post_body .qb-related,
     .qb-catbar,
     .qb-arc-idx, #cnblogs_post_body .cnblogs-toc-button {
         display: none !important;
