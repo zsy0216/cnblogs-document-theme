@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.80 · 页首 HTML（全托管 · 作者自用）
+<!-- 流苏主题 v7.81 · 页首 HTML（全托管 · 作者自用）
      带本站品牌 / 头像 / 公告与菜单；主源 cdn、备源 fastly，都钉在 @v7.79 这个确定版 tag。
      别人装主题请用「页首.html」，那份不带任何作者信息。 -->
 
@@ -156,7 +156,7 @@ window.LS_CONFIG = {
 })();
 </script>
 
-<div class="qb-nav" id="qb-nav" data-qb-pre="1"><div class="qb-nav-inner"><a class="qb-brand" href="https://www.cnblogs.com/zhangshuaiyin/"><span class="qb-logo"><img src="https://images.cnblogs.com/cnblogs_com/blogs/477677/galleries/1560097/t_261107102128_QQ%E5%9B%BE%E7%89%8720201122102348.jpg" alt="Ep流苏" width="30" height="30" /></span><span class="qb-brand-text">Ep流苏</span></a><nav class="qb-links"><a href="https://www.cnblogs.com/zhangshuaiyin/">首页</a><a href="https://www.cnblogs.com/zhangshuaiyin/p/archive/{ym}">归档</a><a href="https://www.cnblogs.com/zhangshuaiyin/categories">分类</a><a href="https://www.cnblogs.com/zhangshuaiyin/tag">标签</a><a href="https://msg.cnblogs.com/send/Ep%E6%B5%81%E8%8B%8F">留言</a><a href="https://github.com/zsy0216" target="_blank" rel="noopener">GitHub</a><a href="https://www.cnblogs.com/zhangshuaiyin/rss" target="_blank" rel="noopener">RSS</a><a href="https://home.cnblogs.com/u/zhangshuaiyin">主页</a><a href="https://i.cnblogs.com/settings/" target="_blank" rel="noopener">管理</a></nav><div class="qb-actions"><div class="qb-theme"><button type="button" class="qb-theme-btn" id="qb-theme-toggle" title="主题色" aria-label="切换主题色" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.4c3.5 3.7 6.1 6.7 6.1 9.9a6.1 6.1 0 0 1-12.2 0c0-3.2 2.6-6.2 6.1-9.9z"/><path d="M9.3 13.4a2.7 2.7 0 0 0 2.7 2.7" stroke-linecap="round"/></svg></button></div><button type="button" class="qb-dark-btn" id="qb-dark-toggle" aria-pressed="false" aria-label="切换暗色模式" title="切换暗色模式"><i id="qb-dark-icon" aria-hidden="true">🌙</i></button></div></div></div>
+<style>.qb-links a.on{background:var(--accent-soft,rgba(208,92,232,.10));color:var(--accent-deep,#b843d0);font-weight:600}html.qb-dark .qb-links a.on{background:var(--accent-soft,rgba(56,139,253,.15));color:var(--accent-deep,#58a6ff)}</style><div class="qb-nav" id="qb-nav" data-qb-pre="1"><div class="qb-nav-inner"><a class="qb-brand" href="https://www.cnblogs.com/zhangshuaiyin/"><span class="qb-logo"><img src="https://images.cnblogs.com/cnblogs_com/blogs/477677/galleries/1560097/t_261107102128_QQ%E5%9B%BE%E7%89%8720201122102348.jpg" alt="Ep流苏" width="30" height="30" /></span><span class="qb-brand-text">Ep流苏</span></a><nav class="qb-links"><a href="https://www.cnblogs.com/zhangshuaiyin/">首页</a><a href="https://www.cnblogs.com/zhangshuaiyin/p/archive/{ym}">归档</a><a href="https://www.cnblogs.com/zhangshuaiyin/categories">分类</a><a href="https://www.cnblogs.com/zhangshuaiyin/tag">标签</a><a href="https://msg.cnblogs.com/send/Ep%E6%B5%81%E8%8B%8F">留言</a><a href="https://github.com/zsy0216" target="_blank" rel="noopener">GitHub</a><a href="https://www.cnblogs.com/zhangshuaiyin/rss" target="_blank" rel="noopener">RSS</a><a href="https://home.cnblogs.com/u/zhangshuaiyin">主页</a><a href="https://i.cnblogs.com/settings/" target="_blank" rel="noopener">管理</a></nav><div class="qb-actions"><div class="qb-theme"><button type="button" class="qb-theme-btn" id="qb-theme-toggle" title="主题色" aria-label="切换主题色" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.4c3.5 3.7 6.1 6.7 6.1 9.9a6.1 6.1 0 0 1-12.2 0c0-3.2 2.6-6.2 6.1-9.9z"/><path d="M9.3 13.4a2.7 2.7 0 0 0 2.7 2.7" stroke-linecap="round"/></svg></button></div><button type="button" class="qb-dark-btn" id="qb-dark-toggle" aria-pressed="false" aria-label="切换暗色模式" title="切换暗色模式"><i id="qb-dark-icon" aria-hidden="true">🌙</i></button></div></div></div>
 
 <script>
 (function () {
@@ -211,7 +211,7 @@ window.LS_CONFIG = {
         if (!it) continue;
         var txt = it.t || it.text;
         if (!txt) continue;
-        buf += '<a' + (it.on ? ' class="on"' : '') + ' href="' + esc(href(it.h || it.href || '#')) + '"'
+        buf += '<a' + (it.on ? ' class="on" data-qb-on="1"' : '') + ' href="' + esc(href(it.h || it.href || '#')) + '"'
              + ((it.b || it.blank) ? ' target="_blank" rel="noopener"' : '') + '>' + esc(txt) + '</a>';
       }
       box.innerHTML = buf;
@@ -250,6 +250,36 @@ window.LS_CONFIG = {
     if (mk && mk.parentNode) mk.parentNode.removeChild(mk);
   }
 
+  /* 首帧高亮（v7.81）：选中项原来只在页脚 bundle 的 markNav() 里加。
+     新页首绘时顶栏还没有选中底色，bundle 到达后（实测 168ms）才补上 ——
+     跨页视图过渡的两张快照对不上：旧页有底色、新页没有，换页瞬间底色先消失再出现，
+     用户看到的就是「切下一页时首页底色闪一下」。.on 还顺手把字重改成 600，
+     晚加还会让菜单宽度差 1~2px 抖一下，一并解决。
+
+     这一段紧跟静态 HTML 同步执行、早于首绘，新页快照一开始就是最终形态。
+     判据与 document-theme.js 的 markNav 同口径：去掉 query/hash、去掉尾部斜杠后比对；
+     归档页地址跟「归档」链接对不上（链接指向最新月），按现有的 syncArchiveNav 补一条。 */
+  var marks = document.querySelectorAll('.qb-nav .qb-links a');
+  if (marks.length) {
+    var here = location.href.replace(/[?#].*$/, '').replace(/\/$/, '');
+    var hit = false;
+    for (var q = 0; q < marks.length; q++) {
+      var raw = marks[q].getAttribute('href');
+      if (!raw || raw === '#' || raw.charAt(0) === '#') continue;
+      var t = marks[q].href.replace(/[?#].*$/, '').replace(/\/$/, '');
+      if (t === here) { marks[q].classList.add('on'); hit = true; }
+      else if (!marks[q].hasAttribute('data-qb-on')) marks[q].classList.remove('on');
+    }
+    if (!hit && location.pathname.indexOf('/p/archive/') > -1) {
+      for (var w = 0; w < marks.length; w++) {
+        if (marks[w].getAttribute('href').indexOf('/p/archive/') > -1) {
+          marks[w].classList.add('on');
+          break;
+        }
+      }
+    }
+  }
+
   /* 首帧状态：静态 HTML 只能写 aria-pressed="false"，而上面那段「首帧暗色」可能已经
      给 <html> 挂上了 qb-dark。这里按类把语义补正，读屏才不会先念一遍「未按下」再纠正。
      放在这一段（而不是等 document-theme.js）是有意的：jsDelivr 两个源全挂时，
@@ -268,7 +298,7 @@ window.LS_CONFIG = {
      为什么不用「到小时」的时间戳（v7.39~v7.42 的做法）：jsDelivr 对同一 URL 给浏览器
      7 天缓存，按小时换键等于每小时把这 7 天作废一次。实测 CSS 56890 B、JS 128519 B
      （压缩后约 41 KB），回访读者每过一个钟点就要重下一遍，弱网最吃亏。
-     现在按内容版本换：?v=7.80，只在发版时变。钉确定版 tag 时 dist/v.json 也钉在
+     现在按内容版本换：?v=7.81，只在发版时变。钉确定版 tag 时 dist/v.json 也钉在
      同一 tag、恒等于 BOOT，探测不会换键（等于停用；代码保留是为了 follow-master 逃生开关）；
      跟随 master 分支时探测到新版本只记下来，下一次进站才换键 —— 一次阅读里不会出现
      「新样式配旧脚本」。急着看就 Ctrl+F5（键只是缓存身份：钉 tag 时字节永远是那个
@@ -290,7 +320,7 @@ window.LS_CONFIG = {
   var VJSON = 'https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@v7.79/dist/v.json';
   /* 装这段时的版本，只给「从来没有记录过版本」的那一次访问用（第一次进站）。
      之后都以探测到的版本为准，所以这个值过期不影响正确性。 */
-  var BOOT = '7.80';
+  var BOOT = '7.81';
   var K_VER = 'qb-asset-ver', K_SESS = 'qb-sess', K_CHK = 'qb-asset-chk';
   var KEY = 'qb-src-fail', TTL = 3600000, CHK_TTL = 3600000;
   var head = document.head || document.documentElement;

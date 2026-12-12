@@ -385,6 +385,22 @@ body.qb-dark .qb-nav { background: #161b22; border-bottom-color: #30363d }
     white-space: nowrap;
     text-decoration: none
 }
+/* v7.81：选中项底色必须首帧就在。
+   主题 CSS（qb-theme-css）是脚本注入的 —— 它在首绘之后才把 href 指到 CDN，
+   所以 .qb-links a.on 这条规则一直要到 1.5s 后才生效：期间 nav 上有 .on 类、
+   却没有底色，等 CSS 到了才「补」上。切页时旧页是有底色的快照、新页快照没有，
+   换页瞬间底色先消失再淡入，就是「切下一页时首页底色闪一下」。
+   这里补一份同样的规则（--accent-soft 有 var 兜底，运行时换强调色仍然跟手：
+   主题 CSS 在文档里位置更靠后，同权重时它赢）。 */
+.qb-links a.on {
+    background: var(--accent-soft, rgba(208, 92, 232, .10));
+    color: var(--accent-deep, #b843d0);
+    font-weight: 600
+}
+html.qb-dark .qb-links a.on {
+    background: var(--accent-soft, rgba(56, 139, 253, .15));
+    color: var(--accent-deep, #58a6ff)
+}
 .qb-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto }
 .qb-theme { position: relative; display: flex; align-items: center; flex: 0 0 auto }
 .qb-theme-btn {
@@ -471,8 +487,8 @@ html.qb-css-wait:not(.qb-ready) #top_nav {
 @view-transition { navigation: auto; }
 .qb-nav { view-transition-name: qb-nav; }
 ::view-transition-group(qb-nav) { animation-duration: .18s; }
-::view-transition-old(qb-nav),
-::view-transition-new(qb-nav) { animation: none; opacity: 1; }
+::view-transition-old(qb-nav) { animation: none; opacity: 1; }
+::view-transition-new(qb-nav) { animation: none; opacity: 0; }
 ::view-transition-old(root) { animation: none; opacity: 1; }
 ::view-transition-new(root) { animation: none; opacity: 0; }
 ::view-transition-group(root) { animation-duration: .14s; }
@@ -559,7 +575,7 @@ NAV_FIXUP = '''<script>
         if (!it) continue;
         var txt = it.t || it.text;
         if (!txt) continue;
-        buf += '<a' + (it.on ? ' class="on"' : '') + ' href="' + esc(href(it.h || it.href || '#')) + '"'
+        buf += '<a' + (it.on ? ' class="on" data-qb-on="1"' : '') + ' href="' + esc(href(it.h || it.href || '#')) + '"'
              + ((it.b || it.blank) ? ' target="_blank" rel="noopener"' : '') + '>' + esc(txt) + '</a>';
       }
       box.innerHTML = buf;
@@ -596,6 +612,36 @@ NAV_FIXUP = '''<script>
   if (n.mark === false && !n.logo) {
     var mk = document.querySelector('.qb-nav .qb-logo[aria-hidden]');
     if (mk && mk.parentNode) mk.parentNode.removeChild(mk);
+  }
+
+  /* 首帧高亮（v7.81）：选中项原来只在页脚 bundle 的 markNav() 里加。
+     新页首绘时顶栏还没有选中底色，bundle 到达后（实测 168ms）才补上 ——
+     跨页视图过渡的两张快照对不上：旧页有底色、新页没有，换页瞬间底色先消失再出现，
+     用户看到的就是「切下一页时首页底色闪一下」。.on 还顺手把字重改成 600，
+     晚加还会让菜单宽度差 1~2px 抖一下，一并解决。
+
+     这一段紧跟静态 HTML 同步执行、早于首绘，新页快照一开始就是最终形态。
+     判据与 document-theme.js 的 markNav 同口径：去掉 query/hash、去掉尾部斜杠后比对；
+     归档页地址跟「归档」链接对不上（链接指向最新月），按现有的 syncArchiveNav 补一条。 */
+  var marks = document.querySelectorAll('.qb-nav .qb-links a');
+  if (marks.length) {
+    var here = location.href.replace(/[?#].*$/, '').replace(/\\/$/, '');
+    var hit = false;
+    for (var q = 0; q < marks.length; q++) {
+      var raw = marks[q].getAttribute('href');
+      if (!raw || raw === '#' || raw.charAt(0) === '#') continue;
+      var t = marks[q].href.replace(/[?#].*$/, '').replace(/\\/$/, '');
+      if (t === here) { marks[q].classList.add('on'); hit = true; }
+      else if (!marks[q].hasAttribute('data-qb-on')) marks[q].classList.remove('on');
+    }
+    if (!hit && location.pathname.indexOf('/p/archive/') > -1) {
+      for (var w = 0; w < marks.length; w++) {
+        if (marks[w].getAttribute('href').indexOf('/p/archive/') > -1) {
+          marks[w].classList.add('on');
+          break;
+        }
+      }
+    }
   }
 
   /* 首帧状态：静态 HTML 只能写 aria-pressed="false"，而上面那段「首帧暗色」可能已经
@@ -653,7 +699,16 @@ def nav_static_html(nav=None):
                 .replace('>', '&gt;').replace('"', '&quot;'))
 
     auto = nav is None
-    out = ['<div class="qb-nav" id="qb-nav" data-qb-pre="1"><div class="qb-nav-inner">']
+    # 选中项底色内联下发（v7.81）：主题样式是外链（custom.css / 注入的 CDN 文件），
+    # 首绘那一刻常常还没解析到 .qb-links a.on —— 于是新页顶栏「有 .on 类、没底色」，
+    # 等样式到了才补，切页时就是「首页底色先消失再淡入」。
+    # 把这条规则随 HTML 一起发，解析即生效，不依赖任何网络；--accent-soft 用 var 兜底，
+    # 运行时换强调色照样跟手（变量一变，var() 立刻重算）。
+    out = ['<style>.qb-links a.on{background:var(--accent-soft,rgba(208,92,232,.10));'
+           'color:var(--accent-deep,#b843d0);font-weight:600}'
+           'html.qb-dark .qb-links a.on{background:var(--accent-soft,rgba(56,139,253,.15));'
+           'color:var(--accent-deep,#58a6ff)}</style>',
+           '<div class="qb-nav" id="qb-nav" data-qb-pre="1"><div class="qb-nav-inner">']
 
     # 品牌区：通用版 href 先给站根（fixup 会换成当前博客的绝对地址）
     out.append('<a class="qb-brand" href="%s"%s>'

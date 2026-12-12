@@ -97,6 +97,22 @@ body.qb-dark .qb-nav { background: #161b22; border-bottom-color: #30363d }
     white-space: nowrap;
     text-decoration: none
 }
+/* v7.81：选中项底色必须首帧就在。
+   主题 CSS（qb-theme-css）是脚本注入的 —— 它在首绘之后才把 href 指到 CDN，
+   所以 .qb-links a.on 这条规则一直要到 1.5s 后才生效：期间 nav 上有 .on 类、
+   却没有底色，等 CSS 到了才「补」上。切页时旧页是有底色的快照、新页快照没有，
+   换页瞬间底色先消失再淡入，就是「切下一页时首页底色闪一下」。
+   这里补一份同样的规则（--accent-soft 有 var 兜底，运行时换强调色仍然跟手：
+   主题 CSS 在文档里位置更靠后，同权重时它赢）。 */
+.qb-links a.on {
+    background: var(--accent-soft, rgba(208, 92, 232, .10));
+    color: var(--accent-deep, #b843d0);
+    font-weight: 600
+}
+html.qb-dark .qb-links a.on {
+    background: var(--accent-soft, rgba(56, 139, 253, .15));
+    color: var(--accent-deep, #58a6ff)
+}
 .qb-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto }
 .qb-theme { position: relative; display: flex; align-items: center; flex: 0 0 auto }
 .qb-theme-btn {
@@ -183,8 +199,8 @@ html.qb-css-wait:not(.qb-ready) #top_nav {
 @view-transition { navigation: auto; }
 .qb-nav { view-transition-name: qb-nav; }
 ::view-transition-group(qb-nav) { animation-duration: .18s; }
-::view-transition-old(qb-nav),
-::view-transition-new(qb-nav) { animation: none; opacity: 1; }
+::view-transition-old(qb-nav) { animation: none; opacity: 1; }
+::view-transition-new(qb-nav) { animation: none; opacity: 0; }
 ::view-transition-old(root) { animation: none; opacity: 1; }
 ::view-transition-new(root) { animation: none; opacity: 0; }
 ::view-transition-group(root) { animation-duration: .14s; }

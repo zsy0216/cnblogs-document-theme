@@ -32,6 +32,13 @@ function pickVT(head) {
   console.log('[1] CSS 字段：过渡只剩「旧页多停 140ms」');
   ck('有 @view-transition{navigation:auto}', /@view-transition\s*\{\s*navigation\s*:\s*auto/.test(CSS_FIELD));
   ck('顶栏单独命名，避免整条被淡入淡出', /\.qb-nav\s*\{[^}]*view-transition-name\s*:\s*qb-nav/.test(CSS_FIELD));
+  /* v7.81：新页顶栏快照不出镜。它不是「和旧页一模一样」—— 选中项底色由脚本加、
+     样式在外链里，抓快照那一刻常常「类有了、底色没到」，两张对不上就是底色闪一下。 */
+  const oldNav = (CSS_FIELD.match(/::view-transition-old\(qb-nav\)\{[^}]*\}/) || [''])[0];
+  const newNav = (CSS_FIELD.match(/::view-transition-new\(qb-nav\)\{[^}]*\}/) || [''])[0];
+  ck('old(qb-nav) 原地保持（animation:none + opacity:1）', /animation\s*:\s*none/.test(oldNav) && /opacity\s*:\s*1/.test(oldNav), oldNav);
+  ck('new(qb-nav) 不出镜（animation:none + opacity:0）', /animation\s*:\s*none/.test(newNav) && /opacity\s*:\s*0/.test(newNav), newNav);
+  ck('选中项底色随页首内联下发（不等外链）', /\.qb-links a\.on\{background:var\(--accent-soft/.test(HEAD_AUTHOR) && /\.qb-links a\.on\{background:var\(--accent-soft/.test(CSS_FIELD));
   const oldRoot = (CSS_FIELD.match(/::view-transition-old\(root\)\{[^}]*\}/) || [''])[0];
   ck('old(root) 不淡出（animation:none + opacity:1）', /animation\s*:\s*none/.test(oldRoot) && /opacity\s*:\s*1/.test(oldRoot), oldRoot);
   const newRoot = (CSS_FIELD.match(/::view-transition-new\(root\)\{[^}]*\}/) || [''])[0];

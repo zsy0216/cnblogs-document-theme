@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.80 · 2026-12-12 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.81 · 2026-12-12 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.80 · 2026-12-12 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.81 · 2026-12-12 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -55,7 +55,7 @@
        · QB_VER 跟着这份脚本一起编译、一起发布：它显示的就是「此刻真正在跑的这一版」。
          反过来，页脚的版本号与页首 ?v= 缓存键对不上时，正好一眼看出 CDN 各层没
          同步 —— 这本身就是版本核对最有用的那一条证据。 */
-  var QB_VER = 'v7.80';
+  var QB_VER = 'v7.81';
 
   /* 归档默认指向「当前年月」：/<app>/p/archive/ 根路径实测 404，必须带年月。
      配置里写死的年月下个月就失效，所以链接支持占位符 —— 见 resolveHref。 */
@@ -397,6 +397,7 @@
         var txt = it.t || it.text;
         if (!txt) return;
         var a = mk('a', it.on ? 'on' : null, txt);
+        if (it.on) a.setAttribute('data-qb-on', '1');
         a.href = resolveHref(it.h || it.href || '#');
         if (it.b || it.blank) {
           a.target = '_blank';
@@ -404,6 +405,8 @@
         }
         wrap.appendChild(a);
       });
+      /* 菜单一建出来就带高亮，不等插进文档再补（v7.81） */
+      markLinks(wrap);
       inner.appendChild(wrap);
     }
 
@@ -448,6 +451,10 @@
     if (document.body.firstElementChild !== nav) {
       document.body.insertBefore(nav, document.body.firstElementChild);
     }
+    /* v7.81：菜单是刚重建的，页首那段的首帧高亮已经跟着旧节点一起没了。
+       这里立刻按同一口径补回来 —— 不能等 boot 里的 markNav，那中间可能隔一次绘制，
+       就是「切页后顶栏底色又闪一下」的第二个来源。 */
+    markNav();
     /* 注意：这里不解锁首帧闸门。顶栏就绪 ≠ 页面就绪 ——
        右栏与公告还在解析，过早解锁就会看到「正文齐了、右栏后补」的闪动。
        解锁统一由 boot 末尾的 unlock() 负责（见下方 7. 启动时机）。 */
@@ -1303,15 +1310,35 @@
     lazyMo.observe(body, { childList: true, subtree: true });
   }
 
-  /* 5. 顶栏当前项高亮 */
-  function markNav() {
-    var links = document.querySelectorAll('.qb-links a');
+  /* 5. 顶栏当前项高亮
+     v7.81：页首那段脚本已经按同一口径在首绘前标过了（不然跨页过渡的两张快照
+     对不上，切页时首页底色会闪一下）。这里保留是为了 renderNav 重建菜单之后、
+     以及站内前进后退不重新 parse 的场景 —— 口径必须与页首完全一致。
+     配置里写了 on:1 的项带 data-qb-on，属于「强制高亮」，这里不许摘掉。 */
+  function markNav() { markLinks(document); }
+  /* v7.81：拆出按范围标的版本。renderNav 重建菜单时要在「还没插进文档」时就标好 ——
+     等插进去再标会多一次绘制窗口，页首那段的首帧高亮就白做了。
+     a.href 即使节点游离也返回绝对地址，所以对游离的 wrap 也成立。 */
+  function markLinks(scope) {
+    var links = scope.querySelectorAll('.qb-links a');
     if (!links.length) return;
     var here = location.href.replace(/[?#].*$/, '').replace(/\/$/, '');
     links.forEach(function (a) {
+      var raw = a.getAttribute('href');
+      if (!raw || raw === '#' || raw.charAt(0) === '#') return;
       var t = a.href.replace(/[?#].*$/, '').replace(/\/$/, '');
-      if (t === here) { a.classList.add('on'); } else { a.classList.remove('on'); }
+      if (t === here) { a.classList.add('on'); }
+      else if (!a.hasAttribute('data-qb-on')) { a.classList.remove('on'); }
     });
+    if (location.pathname.indexOf('/p/archive/') > -1) {
+      /* 归档页地址跟「归档」链接（指向最新月）对不上，这里补一条，与页首同口径。
+         scope 是游离的菜单容器时只能在自己的 a 里找；传 document 时限定在顶栏内，
+         免得把正文/分页里别的 /p/archive/ 链接也标了。 */
+      var arc = (scope === document)
+        ? document.querySelector('.qb-nav a[href*="/p/archive/"]')
+        : scope.querySelector('a[href*="/p/archive/"]');
+      if (arc) arc.classList.add('on');
+    }
   }
 
   /* 5.5 顶栏吸顶（sticky）修复

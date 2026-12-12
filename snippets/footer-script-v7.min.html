@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.80 · 2026-12-12 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.81 · 2026-12-12 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -17,7 +17,7 @@ while (parts.length && /^博客园$/.test(parts[parts.length - 1])) parts.pop();
 return parts.length ? parts[parts.length - 1] : '';
 })();
 var REPO = 'https://github.com/zsy0216/cnblogs-document-theme';
-var QB_VER = 'v7.80';
+var QB_VER = 'v7.81';
 var NOW = new Date();
 function resolveHref(h) {
 return String(h == null ? '' : h).replace(/\{(ym|y|m)\}/g, function (_, k) {
@@ -234,6 +234,7 @@ if (!it) return;
 var txt = it.t || it.text;
 if (!txt) return;
 var a = mk('a', it.on ? 'on' : null, txt);
+if (it.on) a.setAttribute('data-qb-on', '1');
 a.href = resolveHref(it.h || it.href || '#');
 if (it.b || it.blank) {
 a.target = '_blank';
@@ -241,6 +242,7 @@ a.rel = 'noopener';
 }
 wrap.appendChild(a);
 });
+markLinks(wrap);
 inner.appendChild(wrap);
 }
 var actions = mk('div', 'qb-actions');
@@ -264,6 +266,7 @@ nav.appendChild(inner);
 if (document.body.firstElementChild !== nav) {
 document.body.insertBefore(nav, document.body.firstElementChild);
 }
+markNav();
 return nav;
 }
 function noticeHtmlSafe(html) {
@@ -860,14 +863,24 @@ if (inner && inner.length) takeImgs(inner);
 });
 lazyMo.observe(body, { childList: true, subtree: true });
 }
-function markNav() {
-var links = document.querySelectorAll('.qb-links a');
+function markNav() { markLinks(document); }
+function markLinks(scope) {
+var links = scope.querySelectorAll('.qb-links a');
 if (!links.length) return;
 var here = location.href.replace(/[?#].*$/, '').replace(/\/$/, '');
 links.forEach(function (a) {
+var raw = a.getAttribute('href');
+if (!raw || raw === '#' || raw.charAt(0) === '#') return;
 var t = a.href.replace(/[?#].*$/, '').replace(/\/$/, '');
-if (t === here) { a.classList.add('on'); } else { a.classList.remove('on'); }
+if (t === here) { a.classList.add('on'); }
+else if (!a.hasAttribute('data-qb-on')) { a.classList.remove('on'); }
 });
+if (location.pathname.indexOf('/p/archive/') > -1) {
+var arc = (scope === document)
+? document.querySelector('.qb-nav a[href*="/p/archive/"]')
+: scope.querySelector('a[href*="/p/archive/"]');
+if (arc) arc.classList.add('on');
+}
 }
 function hoistNav() {
 var nav = document.querySelector('.qb-nav');
