@@ -39,6 +39,20 @@ const CAT_ARTICLES = `<!doctype html><html><body><div id="mainContent">
 <a class="entrylistItemTitle" href="https://www.cnblogs.com/zhangshuaiyin/p/fake.html">ArrayList 深入浅出</a>
 <a class="entrylistItemTitle" href="https://www.cnblogs.com/zhangshuaiyin/p/older1.html">更早的一篇</a>
 <a class="entrylistItemTitle" href="https://www.cnblogs.com/zhangshuaiyin/p/older2.html">更早的另一篇</a>
+<a class="entrylistItemTitle" href="https://www.cnblogs.com/zhangshuaiyin/p/older3.html">更早的第三篇</a>
+<a class="entrylistItemTitle" href="https://www.cnblogs.com/zhangshuaiyin/p/older4.html">更早的第四篇</a>
+<a class="entrylistItemTitle" href="https://www.cnblogs.com/zhangshuaiyin/p/older5.html">更早的第五篇</a>
+<a class="entrylistItemTitle" href="https://www.cnblogs.com/zhangshuaiyin/p/older6.html">更早的第六篇</a>
+<a class="entrylistItemTitle" href="https://www.cnblogs.com/zhangshuaiyin/p/older7.html">更早的第七篇</a>
+</div></div></body></html>`;
+
+/* v7.78：小分类（只有 4 篇，去掉当前与上下篇后只剩 1 条）—— 这种情况不建推荐块。 */
+const CAT_ARTICLES_SMALL = `<!doctype html><html><body><div id="mainContent">
+<div class="entrylist">
+<a class="entrylistItemTitle" href="https://www.cnblogs.com/zhangshuaiyin/p/newer.html">更新的一篇</a>
+<a class="entrylistItemTitle" href="https://www.cnblogs.com/zhangshuaiyin/p/fake.html">ArrayList 深入浅出</a>
+<a class="entrylistItemTitle" href="https://www.cnblogs.com/zhangshuaiyin/p/older1.html">更早的一篇</a>
+<a class="entrylistItemTitle" href="https://www.cnblogs.com/zhangshuaiyin/p/older2.html">更早的另一篇</a>
 </div></div></body></html>`;
 
 const FAKE = `<!doctype html><html><head><meta charset="utf-8">
@@ -123,7 +137,7 @@ async function open(browser, opts = {}) {
       return route.fulfill({ contentType: 'text/html; charset=utf-8', body: CATS_PAGE });
     }
     if (opts.nav && /\/category\/1348147\.html$/.test(u)) {
-      return route.fulfill({ contentType: 'text/html; charset=utf-8', body: CAT_ARTICLES });
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', body: opts.smallCat ? CAT_ARTICLES_SMALL : CAT_ARTICLES });
     }
     if (u.includes('images.cnblogs.com') || u.includes('blog-static')) {
       return route.fulfill({ status: 404, body: '' });
@@ -435,7 +449,9 @@ async function open(browser, opts = {}) {
       /^https:\/\/www\.cnblogs\.com\/zhangshuaiyin\/p\/(newer|older1)\.html$/.test(n.hrefs[0]));
     expect('推荐正好 3 条', n.relCount, 3);
     expect('推荐不含当前文章', n.relTitles.indexOf('ArrayList 深入浅出'), -1);
-    expect('推荐按分类页顺序', n.relTitles.join('|'), '更新的一篇|更早的一篇|更早的另一篇');
+    expect('推荐按分类页顺序', n.relTitles.join('|'), '更早的另一篇|更早的第三篇|更早的第四篇');
+    expect('推荐不含上下篇（不重复占用版面）',
+      [n.relTitles.indexOf('更新的一篇'), n.relTitles.indexOf('更早的一篇')].join('|'), '-1|-1');
     expect('推荐标题栏', n.relHead, '同分类推荐');
     expect('推荐右侧是分类页入口', n.relMore, '软件教程 ›');
     truthy('推荐排在版权之前', n.beforeCr);
@@ -628,6 +644,28 @@ async function open(browser, opts = {}) {
       const name = { copy: '标题旁复制', code: '代码块复制', more: '推荐入口', rel: '推荐行链接' }[k];
       truthy(`${name} ${v ? v.join('×') : '缺失'} ≥24×24`, v && v[0] >= 24 && v[1] >= 24);
     });
+    expect('无脚本异常', errs.join('|'), '');
+    await ctx.close();
+  }
+
+  /* ---------- 13. 小分类不建「只有 1 条」的推荐块（v7.78） ---------- */
+  /* 排除上下篇之后只剩 1 条的，整块不建：一个标题配「同分类推荐」的抬头像没加载完，
+     而且这种分类的「继续读」本来就被上下篇卡片接住了。 */
+  console.log('\n[13] 小分类：排除后不足 2 条就不建推荐');
+  {
+    const { ctx, p, errs } = await open(browser, { nav: 'list', smallCat: true });
+    await p.waitForTimeout(1600);
+    const n = await p.evaluate(() => ({
+      rel: !!document.querySelector('#cnblogs_post_body .qb-related'),
+      nav: (document.querySelector('#cnblogs_post_body .qb-postnav') || {}).dataset ?
+        document.querySelector('#cnblogs_post_body .qb-postnav').getAttribute('data-n') : null,
+      navCount: document.querySelectorAll('#cnblogs_post_body .qb-postnav').length,
+      copy: document.querySelectorAll('.qb-copy').length,
+    }));
+    expect('分类只有 4 篇时不建推荐块', n.rel, false);
+    expect('上下篇照常补齐', n.nav, '2');
+    expect('导航仍只有 1 块', n.navCount, 1);
+    expect('复制按钮不受影响', n.copy, 1);
     expect('无脚本异常', errs.join('|'), '');
     await ctx.close();
   }

@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.77 · 2026-12-12 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.78 · 2026-12-12 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.77 · 2026-12-12 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.78 · 2026-12-12 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -55,7 +55,7 @@
        · QB_VER 跟着这份脚本一起编译、一起发布：它显示的就是「此刻真正在跑的这一版」。
          反过来，页脚的版本号与页首 ?v= 缓存键对不上时，正好一眼看出 CDN 各层没
          同步 —— 这本身就是版本核对最有用的那一条证据。 */
-  var QB_VER = 'v7.77';
+  var QB_VER = 'v7.78';
 
   /* 归档默认指向「当前年月」：/<app>/p/archive/ 根路径实测 404，必须带年月。
      配置里写死的年月下个月就失效，所以链接支持占位符 —— 见 resolveHref。 */
@@ -2456,14 +2456,29 @@
     return a;
   }
 
-  function renderRelated(body, list, cur, cat) {
+  function renderRelated(body, list, cur, cat, skip) {
     if (document.querySelector('.qb-related')) return;
+    /* v7.78：排除文末上下篇已经点名的两篇。
+       同一分类里，相邻的两篇既是「上一篇/下一篇」，也会出现在这份「最新 3 篇」里 ——
+       读者刚看完卡片上的下一篇，下面又推荐同一篇，白占一行。
+       分类是 6 篇以上时排除两篇后仍凑得满 3 条；更小的分类就少给一条，
+       宁可只列 2 条，也不拿重复标题把版面填满。 */
+    var skipH = {};
+    if (skip) {
+      for (var s = 0; s < skip.length; s++) {
+        if (skip[s] && skip[s].h) skipH[absHref(skip[s].h)] = 1;
+      }
+    }
     var picks = [];
     for (var i = 0; i < list.length && picks.length < 3; i++) {
-      if (absHref(list[i].h) === cur) continue;
+      var h = absHref(list[i].h);
+      if (h === cur || skipH[h]) continue;
       picks.push(list[i]);
     }
     if (!picks.length) return;
+    /* 只剩 1 条时不建这一块：一个标题占一整块、还带「同分类推荐」的抬头，
+       看着像没加载完。这种分类本来就只有三四篇，上下篇卡片已经把「继续读」接住了。 */
+    if (picks.length < 2) return;
 
     var box = mk('aside', 'qb-related');
     var hd = mk('div', 'qb-related-hd');
@@ -2533,7 +2548,7 @@
           if (!prev && idx + 1 < list.length) prev = list[idx + 1];
         }
         drawNav(prev, next);
-        renderRelated(body, list, cur, cat);
+        renderRelated(body, list, cur, cat, [prev, next]);
       });
     }
 
