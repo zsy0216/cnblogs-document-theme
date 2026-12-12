@@ -308,6 +308,13 @@ html.qb-light, body.qb-light { background: #fff }
    之前读者已经看过一屏「没有滚动条」的布局。钉在字段里，首帧就是终态宽度。 */
 @media (min-width: 1024px) {
     html { overflow-y: scroll; scrollbar-gutter: stable }
+    /* 加载期滑块全透明（v7.80，与 css/theme-v7.css 同一条，这里也必须多一份）。
+       槽位常驻之后新页一提交就会画滚动条，而那一刻文档高度还没定：实测一篇文章页
+       1.3 秒内 900 → 2889 → 3602 → 3978 → 4202 → 4745，滑块被重画 8 次
+       （146px → 几乎消失 → 167 → 140 → … → 83），右边缘就是「一闪一闪」。
+       宽度没变，闪的只是滑块，所以别让它在高度定稿前出镜：footer 脚本按
+       「高度安静 900ms / 用户开滚 / 2s 兜底」加 .qb-sb，显形时一次画成最终长度。 */
+    html:not(.qb-sb) { scrollbar-color: transparent transparent }
 }
 
 /* ① 布局零点 + 顶栏。数值与 css/theme-v7.css 的同名规则一致；

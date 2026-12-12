@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.79 · 2026-12-12 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.80 · 2026-12-12 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.79 · 2026-12-12 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.80 · 2026-12-12 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -55,7 +55,7 @@
        · QB_VER 跟着这份脚本一起编译、一起发布：它显示的就是「此刻真正在跑的这一版」。
          反过来，页脚的版本号与页首 ?v= 缓存键对不上时，正好一眼看出 CDN 各层没
          同步 —— 这本身就是版本核对最有用的那一条证据。 */
-  var QB_VER = 'v7.79';
+  var QB_VER = 'v7.80';
 
   /* 归档默认指向「当前年月」：/<app>/p/archive/ 根路径实测 404，必须带年月。
      配置里写死的年月下个月就失效，所以链接支持占位符 —— 见 resolveHref。 */
@@ -4805,6 +4805,47 @@
     if (de.classList) de.classList.add('qb-ready');
     else de.className += ' qb-ready';
   }
+
+  /* ---------- 滚动条显形（v7.80） ----------
+     css 字段 1.0 节在 .qb-sb 之前把滚动条涂成全透明。原因是滑块长度只取决于文档高度，
+     而闸门放行时高度还在长：实测一篇文章页 1.3 秒内 900 → 985 → 2889 → 3602 → 3978
+     → 4202 → 4745，滑块被重画 8 次（146px → 几乎消失 → 167 → 140 → 135 → 127 → 117
+     → 104 → 96 → 83），右边缘看起来就是「一闪一闪」。宽度没变（槽位一直占着），
+     闪的只是滑块本身，所以修法不是再动布局，而是别让它在高度没定稿时出镜。
+
+     显形不跟 qb-ready 走（那一刻高度还没定），按三条谁先到听谁的：
+     · 高度连续 900ms 没变 → 一次画成最终长度，实测之后不再有任何变化（0 次重画）；
+     · 用户一滚（wheel/touch/按键）→ 立刻显形：滑块是「还能往下」的反馈，不能压；
+     · 2 秒兜底 → 个别页面一直在长（懒加载图片），也不会一直没有滚动条。
+     只在桌面生效的逻辑与 CSS 的 @media 一致；窄屏是 overlay 滚动条，本来就不占宽。 */
+  var SBB_QUIET = 900, SBB_CAP = 2000, sbShown = false, sbT0 = 0, sbLast = -1, sbChange = 0;
+  function showSb() {
+    if (sbShown || !document.documentElement) return;
+    sbShown = true;
+    var de = document.documentElement;
+    if (de.classList) de.classList.add('qb-sb');
+    else de.className += ' qb-sb';
+  }
+  function armSb() {
+    if (sbShown) return;
+    var t = nowMs();
+    if (!sbT0) { sbT0 = t; sbChange = t; }
+    var de = document.documentElement;
+    if (!de) return;
+    /* 空页（如 404）高度不会再变，读一次就能直接显形 */
+    var h = de.scrollHeight;
+    if (h !== sbLast) { sbLast = h; sbChange = t; }
+    if (t - sbChange >= SBB_QUIET || t - sbT0 >= SBB_CAP) { showSb(); return; }
+    setTimeout(armSb, 100);
+  }
+  try {
+    if (document.documentElement) armSb();
+    else document.addEventListener('DOMContentLoaded', armSb);
+    var sbEvts = ['wheel', 'touchstart', 'keydown', 'mousedown'];
+    for (var sbi = 0; sbi < sbEvts.length; sbi++) {
+      window.addEventListener(sbEvts[sbi], showSb, { passive: true, once: true });
+    }
+  } catch (e) { qbFail('sb', e); }
 
   /* 左栏一次建成，返回 false 表示「正文还没解析够」。
      分块传输时 #cnblogs_post_body 的开放标签先到、标题后到；如果这时就退回

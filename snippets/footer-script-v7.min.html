@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.79 · 2026-12-12 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.80 · 2026-12-12 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -17,7 +17,7 @@ while (parts.length && /^博客园$/.test(parts[parts.length - 1])) parts.pop();
 return parts.length ? parts[parts.length - 1] : '';
 })();
 var REPO = 'https://github.com/zsy0216/cnblogs-document-theme';
-var QB_VER = 'v7.79';
+var QB_VER = 'v7.80';
 var NOW = new Date();
 function resolveHref(h) {
 return String(h == null ? '' : h).replace(/\{(ym|y|m)\}/g, function (_, k) {
@@ -3338,6 +3338,33 @@ de.className = de.className.replace(/\s*qb-arc-page\b/, '');
 if (de.classList) de.classList.add('qb-ready');
 else de.className += ' qb-ready';
 }
+var SBB_QUIET = 900, SBB_CAP = 2000, sbShown = false, sbT0 = 0, sbLast = -1, sbChange = 0;
+function showSb() {
+if (sbShown || !document.documentElement) return;
+sbShown = true;
+var de = document.documentElement;
+if (de.classList) de.classList.add('qb-sb');
+else de.className += ' qb-sb';
+}
+function armSb() {
+if (sbShown) return;
+var t = nowMs();
+if (!sbT0) { sbT0 = t; sbChange = t; }
+var de = document.documentElement;
+if (!de) return;
+var h = de.scrollHeight;
+if (h !== sbLast) { sbLast = h; sbChange = t; }
+if (t - sbChange >= SBB_QUIET || t - sbT0 >= SBB_CAP) { showSb(); return; }
+setTimeout(armSb, 100);
+}
+try {
+if (document.documentElement) armSb();
+else document.addEventListener('DOMContentLoaded', armSb);
+var sbEvts = ['wheel', 'touchstart', 'keydown', 'mousedown'];
+for (var sbi = 0; sbi < sbEvts.length; sbi++) {
+window.addEventListener(sbEvts[sbi], showSb, { passive: true, once: true });
+}
+} catch (e) { qbFail('sb', e); }
 var leftDone = false;
 function buildLeft() {
 if (leftDone) return true;
