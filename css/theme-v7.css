@@ -1,6 +1,6 @@
 /* ============================================================
-   流苏主题 v7.81 · 2026-12-12
-   最近：切页时顶栏「首页」底色闪一下：首绘前标好选中项 + 底色随页首内联下发 + 新页顶栏快照不出镜
+   流苏主题 v7.82 · 2026-12-12
+   最近：修复左栏目录栏首帧弹出滚动条（入场动画 3px 位移造成假溢出）
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
    ------------------------------------------------------------
@@ -820,21 +820,24 @@ html.qb-arc-page #mainContent .entrylist {
 /* 目录 / 公告 / 右栏是脚本建出来的，比首帧晚几十毫秒挂上 DOM。
    位置和尺寸都不跳（列宽是固定的），唯一可见差异是「空位 → 有内容」。
    给一次 160ms 淡入，把这次出现处理成入场，而不是"闪一下"。
-   时长必须短：超过 200ms 就会显得页面慢，而不是顺。 */
-@keyframes qb-panel-in {
-    from { opacity: 0; transform: translateY(3px); }
-    to   { opacity: 1; transform: none; }
+   时长必须短：超过 200ms 就会显得页面慢，而不是顺。
+
+   v7.82：入场只能淡，不能带 translateY 位移。
+   左栏 #qb-left 是 overflow-y:auto 的滚动容器，而变形后的盒子会被算进可滚区域的
+   下边界 —— 入场那 160ms 里 scrollHeight 正好比 clientHeight 多 3px（就是 translateY
+   的距离），静默溢出于是弹出一条滚动条，动画一结束又收回去，表现就是「内容明明
+   装得下，渲染时先闪一下滚动条」。淡入不改几何，滚动容器里只能用淡入。 */
+@keyframes qb-fade-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
 }
+.qb-panel { animation: qb-fade-in .16s ease-out both; }
+
 /* 整列容器只能淡入、不能位移。
    #qb-right 是公告 + 下面十几张卡组成的整列（一千多像素高），给它 translateY(3px)
    等于让整列在 160ms 里向上滑 3px —— 实测公告卡 top 从 86 依次 85/84/83，
    用户看到的就是「公告下面的内容抖一下」。小卡片单独弹 3px 是无感的，
    整列一起弹就是抖，所以这里拆成只改透明度。 */
-@keyframes qb-fade-in {
-    from { opacity: 0; }
-    to   { opacity: 1; }
-}
-.qb-panel { animation: qb-panel-in .16s ease-out both; }
 #sideBarMain { animation: qb-fade-in .18s ease-out both; }
 .qb-panel-hd {
     display: flex;
