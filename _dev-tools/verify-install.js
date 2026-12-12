@@ -117,8 +117,12 @@ async function open(browser, head) {
     /* 地址可能直接是字符串，也可能被 q() 包一层（拼当天日期参数用，v7.30 起） */
     const m = HEAD_GENERIC.match(/var MIRROR = (?:q\()?'([^']+)'/);
     const f = HEAD_GENERIC.match(/var FALLBACK = (?:q\()?'([^']+)'/);
-    ck('主源是 jsDelivr', !!m && /jsdelivr\.net/.test(m[1]), m && m[1]);
-    ck('备源也是 jsDelivr', !!f && /jsdelivr\.net/.test(f[1]), f && f[1]);
+    /* v7.84：主源策略分两份 —— 通用版继续走 jsDelivr（blog-static 对第三方 Referer 403，
+       路径里还带作者博客 ID，不能出现在给别人装的页首里）；作者自用那份才走博客园静态空间：
+       见下面 [2] 的断言。 */
+    ck('通用版主源仍是 jsDelivr', !!m && /jsdelivr\.net/.test(m[1]), m && m[1]);
+    ck('备源也是 jsDelivr 节点', !!f && /jsdelivr\.net/.test(f[1]), f && f[1]);
+    ck('通用版不出现博客园静态空间', !/blog-static\.cnblogs\.com/.test(HEAD_GENERIC), 'blog-static');
     /* v7.66 起锚点是「确定版 tag」（@vN.N），不再跟随 master：
        两个源必须钉同一个 tag、同一路径，且整个通用版页首里不该残留 @master。
        锚点从产物动态提取，不硬编码版本号 —— 换版不会让本验证自己过期。 */
@@ -196,11 +200,12 @@ async function open(browser, head) {
       /* 防回退：一旦有人把「到小时」的时间戳加回来，这条会先炸 */
       ck(who + ' 不再拼时间戳', !/getHours|getDate\(\) \+ pad/.test(h), 'getHours');
       ck(who + ' 键是 ?v=<版本>', /\+ 'v=' \+ V/.test(h), "+ 'v=' + V");
-      /* 探针也钉同一个确定版 tag：五个地址（MIRROR/FALLBACK/CSS_M/CSS_F/VJSON）
-         必须同锚点，否则会出现「js 取 v7.65、探针读 v7.66」的错配。 */
+      /* v7.84：自托管地址靠路径判断、不拼 ?v=（否则预加载对不上，同一份文件下两次）；
+         作者版里 jsDelivr 只剩兜底三处，通用版仍是五处 —— 都要求同锚点。 */
+      ck(who + ' 自托管地址跳过 ?v=', /u\.indexOf\('\/files\/blogs\/'\)/.test(h), 'q() 路径判据');
       const refs = (h.match(/jsdelivr\.net\/gh\/zsy0216\/cnblogs-document-theme@([\w.-]+)\//g) || [])
         .map((u) => u.match(/@([\w.-]+)\/$/)[1]);
-      ck(who + ' 五个地址同一个确定版 tag', refs.length >= 5
+      ck(who + ' jsDelivr 地址同锚点', refs.length >= 3
          && refs.every((x) => x === refs[0]) && /^v\d+\.\d+$/.test(refs[0]), refs);
       ck(who + ' 有版本探针地址', /@v\d+\.\d+\/dist\/v\.json/.test(h), 'v.json');
       ck(who + ' 不残留 @master', !/@master/.test(h), '@master');
@@ -215,8 +220,9 @@ async function open(browser, head) {
   {
     ck('含作者品牌名', HEAD_AUTHOR.includes('Ep流苏'), '');
     ck('含作者头像 icon', HEAD_AUTHOR.includes('<link rel="icon"'), '');
-    ck('备源是同一路径的另一个 jsDelivr 节点', /fastly\.jsdelivr\.net/.test(HEAD_AUTHOR), '');
-    ck('作者版也不再引用 blog-static 当备源', !/blog-static\.cnblogs\.com\/files/.test(HEAD_AUTHOR), '');
+    ck('备源仍是 jsDelivr 节点', /fastly\.jsdelivr\.net/.test(HEAD_AUTHOR), '');
+    /* v7.84：主源就是博客园静态空间 —— 作者自用这份必须带上它 */
+    ck('作者版主源是博客园静态空间', /blog-static\.cnblogs\.com\/files\/blogs\/\d+\/document-theme-v\d+\.\d+\.js/.test(HEAD_AUTHOR), '');
   }
 
   /* ---------- 3. 运行：别人的站上，通用版应该长成别人的样子 ---------- */

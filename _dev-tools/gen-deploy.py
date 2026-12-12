@@ -147,6 +147,28 @@ def ver_json_url(anchor):
     return '%s@%s/dist/v.json' % (MIRROR_REPO, anchor)
 
 
+# v7.84：主源从 jsDelivr 换成博客园自己的静态空间（files.cnblogs.com → 301 到
+#   blog-static.cnblogs.com，直连后者省一跳）。理由全是实测：
+#   · 2026-12-12 同一网络下 jsDelivr 拉 document-theme.js：4.2s / 12.6s / 19.2s 三次，
+#     而 blog-static 是 0.35s / 0.36s / 0.71s，且 MIME 正确（text/javascript, ACAO:*）。
+#   · 代价一：Cache-Control 给 90 天，所以文件名必须带版本（-v7.84），否则换代永远拿旧的。
+#   · 代价二：对 Referer 只放行 *.cnblogs.com（example.com 实测 403，空 Referer 放行），
+#     绑自定义域名的博客会 403 —— 所以 jsDelivr 不能删，降为备源（onerror 切过去）。
+#   文件名带版本还有个好处：URL 本身不可变，<link rel=preload> 的地址能和加载器
+#   原样对上，不需要再用 ?v= 当缓存键（q() 里对带版本的地址直接跳过）。
+SELF_HOST = 'https://blog-static.cnblogs.com/files/blogs/477677'
+
+
+def self_js(ver):
+    """自托管脚本：一次发版一个文件，天然不可变，躲开 90 天强缓存。"""
+    return '%s/document-theme-%s.js' % (SELF_HOST, ver)
+
+
+def self_css(ver):
+    """自托管样式：同上。"""
+    return '%s/theme-%s.min.css' % (SELF_HOST, ver)
+
+
 def latest_release_tag():
     """最近一个「确定版 tag」—— 链接锚点的单一真源，直接从 git 推导，不手写数字。
 
@@ -925,6 +947,12 @@ LOADER_FOLLOW = '''<!-- 4) 样式与脚本：标签就是页首的原生写法�
      为什么不再用 document.write：write 会打断预加载扫描器（它一出现，后面的资源
      发现全部推迟），而且页面源码里看不到标签本身。现在顶栏是纯静态 HTML、样式是
      静态 <link>、脚本是标准插入，首绘前的 DOM 就是它的最终形态。 -->
+<!-- v7.84：作者自用那份的主源是本域静态空间时，先把连接热起来（通用版没有这一层）。
+     预加载地址必须与下面加载器实际请求的地址逐字一致（带版本的文件名、无查询串），
+     否则浏览器会把同一份文件下两次 —— 那比不预加载更慢。 -->
+__PRE_HOST_LINKS__
+<link rel="preload" as="script" href="__PRE_JS__" />
+<link rel="preload" as="style" href="__PRE_CSS__" />
 <link rel="stylesheet" id="qb-theme-css" href="data:text/css," />
 <script>
 (function () {
@@ -950,7 +978,11 @@ LOADER_FOLLOW = '''<!-- 4) 样式与脚本：标签就是页首的原生写法�
   var V = ss(K_SESS);
   if (!V) { V = ls(K_VER) || BOOT; sset(K_SESS, V); }
 
-  function q(u) { return u + (u.indexOf('?') < 0 ? '?' : '&') + 'v=' + V; }
+  /* 自托管地址的文件名自带版本，本身就是不可变地址：再拼 ?v= 只会让
+     <link rel=preload> 的地址和实际请求对不上，同一份文件下两次。
+     jsDelivr 那种「同一路径换查询串」的形态仍然需要 ?v= 当缓存键。
+     判据用路径（/files/blogs/<id>/）而不是文件名 —— theme-v7.min.css 的 v7 是主版本。 */
+  function q(u) { return u.indexOf('/files/blogs/') > -1 ? u : u + (u.indexOf('?') < 0 ? '?' : '&') + 'v=' + V; }
 
   /* v7.67：先把 qb-css-wait 挂上，再谈加载。
      字段里那条 1.5s 兜底的前提是「脚本整包挂了」；脚本明明在、只是样式慢，
@@ -1482,18 +1514,29 @@ def build(ver, mode='hosted', pin=None, anchor=None):
             '3-公告.html': NOTICE_HYBRID,
             '4-样式.css': field_css(css),
         }
-    def head_for(cfg, fallback, hdr, note, links, css_m, css_f, navblock, loader=LOADER_FOLLOW):
+    def head_for(cfg, fallback, hdr, note, links, css_m, css_f, navblock, loader=LOADER_FOLLOW,
+                 mirror=None, pre_js=None, pre_css=None, pre_host=''):
         """同一套模板，按发放对象换几样东西：配置、备源、头注释、预连接/图标、样式地址、加载段。
 
         加载段必须先填进去，再补 __MIRROR__ 这些 —— 加载段里的地址占位在它自己那一段里，
         顺序反了就永远替换不到（v7.42 踩过：跟版页首里原样留着 var MIRROR = q('__MIRROR__')）。
+
+        v7.84：主源与预加载按发放对象分开。作者自用那份走博客园静态空间（国内快），
+        通用版仍走 jsDelivr —— blog-static 对第三方 Referer 返回 403，且地址里带作者
+        博客 ID，不该出现在给别人装的页首里。
         """
-        return (HEAD_TOP.replace('__LOADER__', loader)
-                        .replace('__VER__', ver)
+        base = HEAD_TOP.replace('__LOADER__', loader)
+        if not pre_js:
+            base = re.sub(r'<link rel="preload" as="script" href="__PRE_JS__" />\n', '', base)
+            base = re.sub(r'<link rel="preload" as="style" href="__PRE_CSS__" />\n', '', base)
+        return (base.replace('__VER__', ver)
                         .replace('__HDR__', hdr)
                         .replace('__NOTE__', note)
                         .replace('__HEADLINKS__', links)
-                        .replace('__MIRROR__', mirror_url(anchor))
+                        .replace('__PRE_HOST_LINKS__', pre_host)
+                        .replace('__PRE_JS__', pre_js or '')
+                        .replace('__PRE_CSS__', pre_css or '')
+                        .replace('__MIRROR__', mirror or mirror_url(anchor))
                         .replace('__FALLBACK__', fallback)
                         .replace('__CSS_MIRROR__', css_m)
                         .replace('__CSS_FALLBACK__', css_f)
@@ -1516,9 +1559,12 @@ def build(ver, mode='hosted', pin=None, anchor=None):
     # 作者版备源同理走 fastly：blog-static 那份要手工上传，忘了传就会把读者按在旧包上。
     author_fallback = mirror_url(anchor).replace('//cdn.jsdelivr.net', '//fastly.jsdelivr.net')
 
-    # 样式的外链与备源：同一个 @<anchor>，换节点就是备源（样式没有手工上传的副本可用）。
-    css_m = css_url(anchor)
-    css_f = css_m.replace('//cdn.jsdelivr.net', '//fastly.jsdelivr.net')
+    # 样式：与脚本同源同策略 —— 作者版走博客园静态空间（预加载地址才对得上），
+    # 通用版仍走 jsDelivr（blog-static 对第三方 Referer 403，且路径里带作者博客 ID）。
+    generic_css_m = css_url(anchor)
+    generic_css_f = generic_css_m.replace('//cdn.jsdelivr.net', '//fastly.jsdelivr.net')
+    author_css_m = self_css(ver)
+    author_css_f = generic_css_f
 
     # 通用版不写 <link rel="icon">：那是作者的头像，别人贴了会把人家站的图标换掉；
     # 不写就沿用博客园自己的 favicon。
@@ -1530,9 +1576,9 @@ def build(ver, mode='hosted', pin=None, anchor=None):
 
     files = {
         # 可读版：落地在 readable/（见 HOSTED_LAYOUT），只用来读，不往后台贴。
-        '样式.css': field_css_external(css_m),
+        '样式.css': field_css_external(generic_css_m),
         # 压缩版：内容与上一份完全等价，只是去掉注释、收成一行。这是 paste/ 里贴的那份。
-        '样式.min.css': min_css(field_css_external(css_m)),
+        '样式.min.css': min_css(field_css_external(generic_css_m)),
         # 内联备份：CDN 全挂、或想退回「样式贴字段」的老形态时，贴这份即可（手动应急用，
         # 页首字段同时要换回 --qb-field:1 的老版本，见 README「应急回滚」）。落地在 fallback/。
         '样式-内联备份.css': field_css(css),
@@ -1543,13 +1589,19 @@ def build(ver, mode='hosted', pin=None, anchor=None):
                  ' tag @%s 加载，不需要上传任何文件。\n'
                  '     配置留空就用你自己的博客信息；升级时把本字段换成新 tag 的那份页首即可，'
                  '作者往 master 推代码不会改动你正在跑的这一版。' % anchor,
-            links=generic_links, css_m=css_m, css_f=css_f, navblock=nav_static_html(None)),
+            links=generic_links, css_m=generic_css_m, css_f=generic_css_f,
+            navblock=nav_static_html(None)),
         '页首-我的站.html': head_for(
             CFG_AUTHOR, author_fallback,
             hdr='全托管 · 作者自用',
-            note='带本站品牌 / 头像 / 公告与菜单；主源 cdn、备源 fastly，都钉在 @%s 这个确定版 tag。\n'
+            note='带本站品牌 / 头像 / 公告与菜单；主源 blog-static.cnblogs.com（带版本文件名，'
+                 '预连接 + 预加载），备源 jsDelivr @%s。\n'
                  '     别人装主题请用「页首.html」，那份不带任何作者信息。' % anchor,
-            links=author_links, css_m=css_m, css_f=css_f,
+            links=author_links, css_m=author_css_m, css_f=author_css_f,
+            mirror=self_js(ver), pre_js=self_js(ver), pre_css=author_css_m,
+            pre_host=('<link rel="preconnect" href="https://blog-static.cnblogs.com" />\n'
+                      '<link rel="dns-prefetch" href="https://blog-static.cnblogs.com" />\n'
+                      '<link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />'),
             # 作者站的 nav 是确定的，直接渲染成静态 HTML，跨页过渡才拍得到完整顶栏
             navblock=nav_static_html(parse_nav_block(CFG_AUTHOR))),
     }
