@@ -562,6 +562,76 @@ async function open(browser, opts = {}) {
     await ctx.close();
   }
 
+  /* ---------- 11. 重复调用不重复生成（v7.77） ---------- */
+  /* enhancePost 在 boot 与 DCL 各跑一次。bundle 恰好落在「正文已解析、DCL 未发」
+     之间时两次都拿得到正文 —— 而文末导航当初没有「已存在就复用」的判断，
+     第二遍会再插一块，页面上出现两份一模一样的上下篇。
+     这里手工再派发一次 DOMContentLoaded，等价于让两次都命中。 */
+  console.log('\n[11] 重复调用幂等（文末导航不再插两块）');
+  {
+    const { ctx, p, errs } = await open(browser, { nav: 'list' });
+    await p.waitForTimeout(1600);
+    const before = await p.evaluate(() => ({
+      nav: document.querySelectorAll('#cnblogs_post_body .qb-postnav').length,
+      copy: document.querySelectorAll('#post_detail .qb-copy').length,
+      rt: document.querySelectorAll('#post_detail .qb-readtime').length,
+      rel: document.querySelectorAll('#cnblogs_post_body .qb-related').length,
+    }));
+    await p.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true })));
+    await p.waitForTimeout(1200);
+    const after = await p.evaluate(() => ({
+      nav: document.querySelectorAll('#cnblogs_post_body .qb-postnav').length,
+      copy: document.querySelectorAll('#post_detail .qb-copy').length,
+      rt: document.querySelectorAll('#post_detail .qb-readtime').length,
+      rel: document.querySelectorAll('#cnblogs_post_body .qb-related').length,
+      n: (document.querySelector('#cnblogs_post_body .qb-postnav') || {}).dataset
+        ? document.querySelector('#cnblogs_post_body .qb-postnav').getAttribute('data-n') : null,
+    }));
+    expect('导航仍是 1 块', after.nav, before.nav);
+    expect('复制按钮仍是 1 个', after.copy, before.copy);
+    expect('元信息行仍是 1 行', after.rt, before.rt);
+    expect('推荐仍是 1 块', after.rel, before.rel);
+    expect('重画后两侧仍在', after.n, '2');
+    expect('无脚本异常', errs.join('|'), '');
+    await ctx.close();
+  }
+
+  /* ---------- 12. 可点目标 ≥ 24×24（v7.77，窄屏） ---------- */
+  /* WCAG 2.5.8 要求指针目标至少 24×24 CSS px。主题自建的四类目标实测：
+     代码块「复制」40×23、标题旁「复制」40×23、推荐行链接 338×21 —— 全部差 1～3px。
+     .qb-related-more 用 ::after 向外扩 6px，盒子尺寸不变，所以这里要按「有效区域」量。 */
+  console.log('\n[12] 触点尺寸 ≥24×24（390 宽）');
+  {
+    const { ctx, p, errs } = await open(browser, { viewport: { width: 390, height: 844 }, nav: 'list' });
+    await p.waitForTimeout(1600);
+    const m = await p.evaluate(() => {
+      function eff(el) {
+        const b = el.getBoundingClientRect();
+        let w = b.width, h = b.height;
+        const a = getComputedStyle(el, '::after');
+        if (a && a.content && a.content !== 'none' && a.position === 'absolute') {
+          const v = parseFloat(a.inset);
+          if (!isNaN(v)) { w += Math.abs(v) * 2; h += Math.abs(v) * 2; }
+        }
+        return [Math.round(w), Math.round(h)];
+      }
+      const one = (s) => { const e = document.querySelector(s); return e ? eff(e) : null; };
+      return {
+        copy: one('#post_detail .qb-copy'),
+        code: one('#cnblogs_post_body .qb-code-copy'),
+        more: one('#cnblogs_post_body .qb-related-more'),
+        rel: one('#cnblogs_post_body .qb-related-list a'),
+      };
+    });
+    ['copy', 'code', 'more', 'rel'].forEach((k) => {
+      const v = m[k];
+      const name = { copy: '标题旁复制', code: '代码块复制', more: '推荐入口', rel: '推荐行链接' }[k];
+      truthy(`${name} ${v ? v.join('×') : '缺失'} ≥24×24`, v && v[0] >= 24 && v[1] >= 24);
+    });
+    expect('无脚本异常', errs.join('|'), '');
+    await ctx.close();
+  }
+
   await browser.close();
   console.log(bad ? `\n✗ ${bad} 条未通过` : '\n✓ 全部通过');
   process.exit(bad ? 1 : 0);

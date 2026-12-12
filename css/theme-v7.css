@@ -1,6 +1,6 @@
 /* ============================================================
-   流苏主题 v7.76 · 2026-12-12
-   最近：修热启动（分类名单命中缓存）时首页顶部多出 61px 空白：条子已在位就不许再插占位块，8 秒超时兜底对它不再生效
+   流苏主题 v7.77 · 2026-12-12
+   最近：修文末导航重复生成（重复调用插出两块）；主题自建可点目标统一到 ≥24×24（标题复制/代码复制/推荐入口/推荐行）
    ------------------------------------------------------------
    主题 v6 —— 基于博客园 2026 真实 DOM 重写
    ------------------------------------------------------------
@@ -2202,7 +2202,11 @@ body.qb-dark .qb-arc-idx-m.on i { color: rgba(13, 17, 23, .7); }
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 4px;
+    /* v7.77：窄屏实测 40×23 —— 低于 WCAG 2.5.8 的 24×24。这个按钮不与文字同行内嵌，
+       属于独立目标，不能套「行内链接」豁免。给一个 26px 的硬下限，桌面观感不变。 */
+    min-height: 26px;
     margin: 5px 0 0;
     padding: 5px 9px;
     border: 1px solid var(--line);
@@ -2370,6 +2374,9 @@ body.qb-dark #post_detail .qb-copy-err { color: #f85149; border-color: #f85149; 
 }
 #cnblogs_post_body .qb-code-copy {
     appearance: none;
+    /* v7.77：窄屏实测 40×23 —— 低于 WCAG 2.5.8 的 24×24。代码块右上角这颗是独立按钮，
+       不是行内文字链接，不能套豁免。加 26px 硬下限，工具条高度不变（它本来就 ≥26）。 */
+    min-height: 26px;
     padding: 3px 9px;
     border: 0;
     border-radius: 5px;
@@ -2602,9 +2609,19 @@ body.qb-dark #cnblogs_post_body .qb-copyright { border-color: rgba(255, 255, 255
     color: var(--meta);
 }
 #cnblogs_post_body .qb-related-more {
+    position: relative;
     font-size: 12px;
     color: var(--meta);
     text-decoration: none;
+}
+/* v7.77：这行「分类名 ›」只有 56×22，低于 WCAG 2.5.8 的 24×24。
+   不靠 padding 撑 —— 那是推荐卡标题行，撑开会把整行抬高、标题跟着移位。
+   用伪元素向四周各扩 6px：视觉与排版零变化，手指落点变成 68×34。
+   伪元素在链接内部，点它等同点链接本身。 */
+#cnblogs_post_body .qb-related-more::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
 }
 #cnblogs_post_body .qb-related-more:hover { color: var(--accent-deep); }
 #cnblogs_post_body .qb-related-list {
@@ -2613,9 +2630,13 @@ body.qb-dark #cnblogs_post_body .qb-copyright { border-color: rgba(255, 255, 255
     list-style: none;
 }
 #cnblogs_post_body .qb-related-list li { margin: 0; padding: 0; }
-#cnblogs_post_body .qb-related-list li + li { margin-top: 6px; }
+/* v7.77：行间距由「li + li 的 6px 外边距」改成「链接自身上下各 2px 内边距 + 2px 外边距」。
+   两种排法总高都是 27px/行，但后者的可点高度是 25px（≥ WCAG 2.5.8 的 24px），
+   前者只有 21px —— 三行链接里手指点空一行是常事。 */
+#cnblogs_post_body .qb-related-list li + li { margin-top: 2px; }
 #cnblogs_post_body .qb-related-list a {
     display: block;
+    padding: 2px 0;
     overflow: hidden;
     font-size: 13.5px;
     line-height: 1.55;
