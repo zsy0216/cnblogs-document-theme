@@ -1,5 +1,5 @@
-<!-- 流苏主题 v7.78 · 页首 HTML（全托管 · 通用版）
-     贴到「页首 HTML 代码」字段即可：样式和脚本都从 GitHub 仓库（jsDelivr）的确定版 tag @v7.75 加载，不需要上传任何文件。
+<!-- 流苏主题 v7.79 · 页首 HTML（全托管 · 通用版）
+     贴到「页首 HTML 代码」字段即可：样式和脚本都从 GitHub 仓库（jsDelivr）的确定版 tag @v7.79 加载，不需要上传任何文件。
      配置留空就用你自己的博客信息；升级时把本字段换成新 tag 的那份页首即可，作者往 master 推代码不会改动你正在跑的这一版。 -->
 
 <script>
@@ -72,6 +72,40 @@ window.LS_CONFIG = {
     if (de.classList) de.classList.add(dark ? 'qb-dark' : 'qb-light');
     else de.className += dark ? ' qb-dark' : ' qb-light';
   } catch (e) {}
+})();
+</script>
+
+<script>
+/* 3) 跨页过渡的「换页那一瞬」（v7.79）—— 只做两件事，不参与绘制。
+
+     CSS 字段里 @view-transition{navigation:auto} 在换页时会抓一张旧页、一张新页。
+     新页那张**不可信**：抓的时刻正文还在闸门后面（opacity:0）、custom.css 也常没落，
+     实测是一张纯白空页。`viewTransition.waitUntil()` 也挡不住它 —— 合成页挂 1200ms
+     的 promise，过渡照样 200~350ms 走完（Chrome 158 有头/无头各测两次）。
+     所以 CSS 那边干脆让新页快照始终 transparent（见「0.1 跨页过渡」），
+     过渡只剩「旧页原地停 140ms」。
+
+     这里负责两件事：
+       ① 给闸门打招呼：换上来的是「已经在加载的新页」，正文必须尽快可见，
+          否则 140ms 之后是一块空白（document-theme.js 里 settle() 会读这个标记，
+          跳过右栏卡片与归档时间线这两项等待 —— 它们都不推正文）；
+       ② 系统开了「减少动态效果」就把整条过渡取消，退化成普通跳转。
+
+     为什么写在页首字段、不写进 document-theme.js：pagereveal 在 bundle 之前就发了
+     （实测 reveal 200ms / 脚本首执 400ms+），那时再挂监听已经错过事件。 */
+(function () {
+  window.__qbVTnav = false;
+  window.addEventListener('pagereveal', function (e) {
+    var vt = e && e.viewTransition;
+    if (!vt) return;                 /* 普通导航 / 不支持的浏览器：什么都不做 */
+    window.__qbVTnav = true;
+    var de = document.documentElement;
+    if (de && de.classList) de.classList.add('qb-vt-nav');
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          && typeof vt.skipTransition === 'function') vt.skipTransition();
+    } catch (err) {}
+  });
 })();
 </script>
 
@@ -187,7 +221,7 @@ window.LS_CONFIG = {
      为什么不用「到小时」的时间戳（v7.39~v7.42 的做法）：jsDelivr 对同一 URL 给浏览器
      7 天缓存，按小时换键等于每小时把这 7 天作废一次。实测 CSS 56890 B、JS 128519 B
      （压缩后约 41 KB），回访读者每过一个钟点就要重下一遍，弱网最吃亏。
-     现在按内容版本换：?v=7.78，只在发版时变。钉确定版 tag 时 dist/v.json 也钉在
+     现在按内容版本换：?v=7.79，只在发版时变。钉确定版 tag 时 dist/v.json 也钉在
      同一 tag、恒等于 BOOT，探测不会换键（等于停用；代码保留是为了 follow-master 逃生开关）；
      跟随 master 分支时探测到新版本只记下来，下一次进站才换键 —— 一次阅读里不会出现
      「新样式配旧脚本」。急着看就 Ctrl+F5（键只是缓存身份：钉 tag 时字节永远是那个
@@ -202,14 +236,14 @@ window.LS_CONFIG = {
 <link rel="stylesheet" id="qb-theme-css" href="data:text/css," />
 <script>
 (function () {
-  var MIRROR = 'https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@v7.75/dist/document-theme.js';
-  var FALLBACK = 'https://fastly.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@v7.75/dist/document-theme.js';
-  var CSS_M = 'https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@v7.75/css/theme-v7.min.css';
-  var CSS_F = 'https://fastly.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@v7.75/css/theme-v7.min.css';
-  var VJSON = 'https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@v7.75/dist/v.json';
+  var MIRROR = 'https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@v7.79/dist/document-theme.js';
+  var FALLBACK = 'https://fastly.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@v7.79/dist/document-theme.js';
+  var CSS_M = 'https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@v7.79/css/theme-v7.min.css';
+  var CSS_F = 'https://fastly.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@v7.79/css/theme-v7.min.css';
+  var VJSON = 'https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@v7.79/dist/v.json';
   /* 装这段时的版本，只给「从来没有记录过版本」的那一次访问用（第一次进站）。
      之后都以探测到的版本为准，所以这个值过期不影响正确性。 */
-  var BOOT = '7.78';
+  var BOOT = '7.79';
   var K_VER = 'qb-asset-ver', K_SESS = 'qb-sess', K_CHK = 'qb-asset-chk';
   var KEY = 'qb-src-fail', TTL = 3600000, CHK_TTL = 3600000;
   var head = document.head || document.documentElement;

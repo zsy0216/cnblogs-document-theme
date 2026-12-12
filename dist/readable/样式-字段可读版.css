@@ -1,6 +1,6 @@
 html{--qb-field:2}
 /* 流苏主题 · 样式外链模式（v7.31 起）
-   完整样式由页首从 https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@v7.75/css/theme-v7.min.css 加载，改配色/布局不需要再回来贴这个字段。
+   完整样式由页首从 https://cdn.jsdelivr.net/gh/zsy0216/cnblogs-document-theme@v7.79/css/theme-v7.min.css 加载，改配色/布局不需要再回来贴这个字段。
    本字段只保留「必须早于首绘生效」的几段：底色 + 布局零点 + 顶栏骨架、闸门、跨页过渡。
    样式或脚本挂了，1.5 秒纯 CSS 兜底放行，不会白屏。 */
 html { background: #fff }
@@ -169,16 +169,18 @@ html.qb-css-wait:not(.qb-ready) #top_nav {
     animation-delay: 3.4s
 }
 
-/* ③ 跨页过渡：切页时顶栏原地不动。
-      必须写在 render-blocking 的样式里、且早于新页首绘 —— 外链做不到。 */
+/* ③ 跨页过渡：切页时顶栏原地不动，整页只让旧页多停 140ms（v7.79）。
+      必须写在 render-blocking 的样式里、且早于新页首绘 —— 外链做不到。
+      新页快照抓的时刻正文还在闸门后，是一张空页 —— 所以让它始终 transparent，
+      不给它出镜机会；换页结束浏览器直接把已加载的新页换上来。 */
 @view-transition { navigation: auto; }
 .qb-nav { view-transition-name: qb-nav; }
 ::view-transition-group(qb-nav) { animation-duration: .18s; }
 ::view-transition-old(qb-nav),
 ::view-transition-new(qb-nav) { animation: none; opacity: 1; }
 ::view-transition-old(root) { animation: none; opacity: 1; }
-::view-transition-new(root) { animation: qb-vt-in .16s ease-out both; }
-@keyframes qb-vt-in { from { opacity: 0 } to { opacity: 1 } }
+::view-transition-new(root) { animation: none; opacity: 0; }
+::view-transition-group(root) { animation-duration: .14s; }
 @media (prefers-reduced-motion: reduce) {
     ::view-transition-group(*),
     ::view-transition-old(*),

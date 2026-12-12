@@ -457,16 +457,18 @@ html.qb-css-wait:not(.qb-ready) #top_nav {
     animation-delay: 3.4s
 }
 
-/* ③ 跨页过渡：切页时顶栏原地不动。
-      必须写在 render-blocking 的样式里、且早于新页首绘 —— 外链做不到。 */
+/* ③ 跨页过渡：切页时顶栏原地不动，整页只让旧页多停 140ms（v7.79）。
+      必须写在 render-blocking 的样式里、且早于新页首绘 —— 外链做不到。
+      新页快照抓的时刻正文还在闸门后，是一张空页 —— 所以让它始终 transparent，
+      不给它出镜机会；换页结束浏览器直接把已加载的新页换上来。 */
 @view-transition { navigation: auto; }
 .qb-nav { view-transition-name: qb-nav; }
 ::view-transition-group(qb-nav) { animation-duration: .18s; }
 ::view-transition-old(qb-nav),
 ::view-transition-new(qb-nav) { animation: none; opacity: 1; }
 ::view-transition-old(root) { animation: none; opacity: 1; }
-::view-transition-new(root) { animation: qb-vt-in .16s ease-out both; }
-@keyframes qb-vt-in { from { opacity: 0 } to { opacity: 1 } }
+::view-transition-new(root) { animation: none; opacity: 0; }
+::view-transition-group(root) { animation-duration: .14s; }
 @media (prefers-reduced-motion: reduce) {
     ::view-transition-group(*),
     ::view-transition-old(*),
@@ -1065,6 +1067,41 @@ window.__qbCssFail = function () {
 '''
 
 
+VT_COORD = '''<script>
+/* 3) 跨页过渡的「换页那一瞬」（v7.79）—— 只做两件事，不参与绘制。
+
+     CSS 字段里 @view-transition{navigation:auto} 在换页时会抓一张旧页、一张新页。
+     新页那张**不可信**：抓的时刻正文还在闸门后面（opacity:0）、custom.css 也常没落，
+     实测是一张纯白空页。`viewTransition.waitUntil()` 也挡不住它 —— 合成页挂 1200ms
+     的 promise，过渡照样 200~350ms 走完（Chrome 158 有头/无头各测两次）。
+     所以 CSS 那边干脆让新页快照始终 transparent（见「0.1 跨页过渡」），
+     过渡只剩「旧页原地停 140ms」。
+
+     这里负责两件事：
+       ① 给闸门打招呼：换上来的是「已经在加载的新页」，正文必须尽快可见，
+          否则 140ms 之后是一块空白（document-theme.js 里 settle() 会读这个标记，
+          跳过右栏卡片与归档时间线这两项等待 —— 它们都不推正文）；
+       ② 系统开了「减少动态效果」就把整条过渡取消，退化成普通跳转。
+
+     为什么写在页首字段、不写进 document-theme.js：pagereveal 在 bundle 之前就发了
+     （实测 reveal 200ms / 脚本首执 400ms+），那时再挂监听已经错过事件。 */
+(function () {
+  window.__qbVTnav = false;
+  window.addEventListener('pagereveal', function (e) {
+    var vt = e && e.viewTransition;
+    if (!vt) return;                 /* 普通导航 / 不支持的浏览器：什么都不做 */
+    window.__qbVTnav = true;
+    var de = document.documentElement;
+    if (de && de.classList) de.classList.add('qb-vt-nav');
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          && typeof vt.skipTransition === 'function') vt.skipTransition();
+    } catch (err) {}
+  });
+})();
+</script>'''
+
+
 HEAD_TOP = '''<!-- 流苏主题 __VER__ · 页首 HTML（__HDR__）
      __NOTE__ -->
 
@@ -1108,6 +1145,8 @@ __CFG__
 })();
 </script>
 
+__VT__
+
 __NAVBLOCK__
 
 __LOADER__'''
@@ -1135,6 +1174,8 @@ __ARC__
    用户看到的是「公告下面一路长出来」。开启闸门后，可见第一帧右栏就是满的。 */
 __CFG__
 </script>
+
+__VT__
 '''
 
 FOOT_INLINE_HEAD = '''<!-- 流苏主题 __VER__ · 页脚 HTML（零闪版）
@@ -1176,6 +1217,8 @@ __CFG__
 <!-- 脚本：原生静态标签。博客园会把它改写成 defer —— 混合版不受影响，
      样式已经在「页面定制 CSS 代码」字段里随首字节到达，脚本只负责加工。 -->
 <script src="__BUNDLE__?v=__NUM__"></script>
+
+__VT__
 '''
 
 FOOT_HYBRID = ('<!-- 混合版：本字段请留空。\n'
@@ -1350,6 +1393,7 @@ def build(ver, mode='hosted', pin=None, anchor=None):
         head = (HEAD_INLINE.replace('__VER__', ver).replace('__ICON__', ICON_URL)
                           .replace('__ARC__', ARC_FLAG)
                           .replace('__CFG__', CFG_GENERIC)
+                          .replace('__VT__', VT_COORD)
 )
         return {
             '1-页首.html': head,
@@ -1368,7 +1412,8 @@ def build(ver, mode='hosted', pin=None, anchor=None):
                            .replace('__BUNDLE__', BUNDLE_URL)
                            .replace('__ARC__', ARC_FLAG)
                            .replace('__CFG__', CFG_GENERIC)
-                           .replace('__NUM__', ver.lstrip('v')))
+                           .replace('__NUM__', ver.lstrip('v'))
+                           .replace('__VT__', VT_COORD))
         return {
             '1-页首.html': head,
             '2-页脚.html': FOOT_HYBRID,
@@ -1395,7 +1440,8 @@ def build(ver, mode='hosted', pin=None, anchor=None):
                         .replace('__ARC__', ARC_FLAG)
                         .replace('__CFG__', cfg)
                         .replace('__NOTE_AVATAR__', note_avatar())
-                        .replace('__NAVBLOCK__', navblock))
+                        .replace('__NAVBLOCK__', navblock)
+                        .replace('__VT__', VT_COORD))
 
     # 备源 = 同一 CDN 的另一个节点（fastly.jsdelivr.net）：版本一致、跨域可用。
     # v7.36 起不再用 gcore：它会把分支引用缓存两周，且 purge 覆盖不到（它缓存的是解析结果）。

@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.78 · 2026-12-12 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.79 · 2026-12-12 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -17,7 +17,7 @@ while (parts.length && /^博客园$/.test(parts[parts.length - 1])) parts.pop();
 return parts.length ? parts[parts.length - 1] : '';
 })();
 var REPO = 'https://github.com/zsy0216/cnblogs-document-theme';
-var QB_VER = 'v7.78';
+var QB_VER = 'v7.79';
 var NOW = new Date();
 function resolveHref(h) {
 return String(h == null ? '' : h).replace(/\{(ym|y|m)\}/g, function (_, k) {
@@ -3369,7 +3369,10 @@ var arcPending = de.className.indexOf('qb-arc-page') >= 0 &&
 (!arcBox || !arcBox.querySelector('li:not(.qb-arc-tip)'));
 var col = document.getElementById('blog-sidecolumn');
 var colPending = !col || !col.children.length;
-if (!timedOut && ((arcPending && n < 60) || (colPending && n < 30) || (TAXO.pending && n < 54))) {
+var vtNav = !!window.__qbVTnav;
+if (!timedOut && ((arcPending && !vtNav && n < 60) ||
+(colPending && !vtNav && n < 30) ||
+(TAXO.pending && n < 54))) {
 requestAnimationFrame(function () { settle(left, n + 1); });
 return;
 }

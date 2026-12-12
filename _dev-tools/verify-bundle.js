@@ -27,6 +27,10 @@ const PAGES = [
 
 const CFG = { accent: '#e8590c', dark: 'on', backToTop: false };
 
+/* 可选筛选：node verify-bundle.js 首页  只跑名字含「首页」的那一页。
+   线上页 ×3 遍一趟要 2 分半，单条命令跑不完时按页拆开，断言不变。 */
+const ONLY = process.argv[2] ? new RegExp(process.argv[2]) : null;
+
 async function open(browser, url) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
@@ -166,7 +170,13 @@ function diff(a, b) {
   const browser = await chromium.launch();
   let bad = 0;
 
-  for (const [name, url] of PAGES) {
+  const pages = ONLY ? PAGES.filter(([n]) => ONLY.test(n)) : PAGES;
+  if (!pages.length) {
+    console.log('✗ 没有匹配「' + process.argv[2] + '」的页面');
+    process.exit(1);
+  }
+
+  for (const [name, url] of pages) {
     const a = await run(browser, url, 'A');
     const b = await run(browser, url, 'B');
     const c = await run(browser, url, 'C');
