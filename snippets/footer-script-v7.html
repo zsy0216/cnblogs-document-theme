@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.82 · 2026-12-12 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.83 · 2026-12-12 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.82 · 2026-12-12 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.83 · 2026-12-12 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -55,7 +55,7 @@
        · QB_VER 跟着这份脚本一起编译、一起发布：它显示的就是「此刻真正在跑的这一版」。
          反过来，页脚的版本号与页首 ?v= 缓存键对不上时，正好一眼看出 CDN 各层没
          同步 —— 这本身就是版本核对最有用的那一条证据。 */
-  var QB_VER = 'v7.82';
+  var QB_VER = 'v7.83';
 
   /* 归档默认指向「当前年月」：/<app>/p/archive/ 根路径实测 404，必须带年月。
      配置里写死的年月下个月就失效，所以链接支持占位符 —— 见 resolveHref。 */
@@ -4995,10 +4995,36 @@
     try { return fn(); } catch (e) { qbFail(name, e); return undefined; }
   }
 
+  /* 页首字段（#page_begin_html）本该只装 script / link / style。
+     后台粘贴时可能混进一段纯符号的尾巴 —— 线上实测出现过「一串空格 + 一个 >」，
+     浏览器把它当正文画在导航条下面（一个孤零零的 >），还撑出 25px 的空带。
+     只清「不含任何文字或数字」的非空文本节点；别人刻意写在页首里的文字一律不动。 */
+  function cleanHeadSlot() {
+    var box = document.getElementById('page_begin_html');
+    if (!box) return;
+    var n = 0;
+    for (var i = box.childNodes.length - 1; i >= 0; i--) {
+      var k = box.childNodes[i];
+      if (k.nodeType !== 3) continue;
+      var t = (k.textContent || '').trim();
+      if (!t) continue;                                  /* 纯空白不画东西，留着不动 */
+      if (!/[\w\u00c0-\uffff]/.test(t)) {                /* 纯符号：>, ›, », ← 之类 */
+        box.removeChild(k);
+        n++;
+      }
+    }
+    if (n) window.__qbHeadJunk = (window.__qbHeadJunk || 0) + n;
+  }
+
   function boot() {
     /* 启动清理本地存储：过期键 + 旧前缀，赶在各缓存读取之前跑一次。
        不依赖 DOM，放最前；隐私模式读不到 localStorage 时静默跳过。 */
     safe('store.gc', gcStore);
+
+    /* 页首槽位里的纯符号垃圾：必须排在「测量/放行」之前，清掉时内容还在闸门里，
+       那 25px 空带塌掉不会被人看见。load 再补一次：槽位内容若有晚到，也一并清掉。 */
+    safe('headslot', cleanHeadSlot);
+    window.addEventListener('load', function () { safe('headslot', cleanHeadSlot); });
 
     /* 顶栏吸顶修复：必须最先做，否则后续按视口测量的位置全是错的 */
     safe('nav', hoistNav);

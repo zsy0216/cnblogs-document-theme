@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.82 · 2026-12-12 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.83 · 2026-12-12 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -17,7 +17,7 @@ while (parts.length && /^博客园$/.test(parts[parts.length - 1])) parts.pop();
 return parts.length ? parts[parts.length - 1] : '';
 })();
 var REPO = 'https://github.com/zsy0216/cnblogs-document-theme';
-var QB_VER = 'v7.82';
+var QB_VER = 'v7.83';
 var NOW = new Date();
 function resolveHref(h) {
 return String(h == null ? '' : h).replace(/\{(ym|y|m)\}/g, function (_, k) {
@@ -3435,8 +3435,26 @@ try { console.warn('[qb] ' + name + ' 初始化失败（已跳过，页面照常
 function safe(name, fn) {
 try { return fn(); } catch (e) { qbFail(name, e); return undefined; }
 }
+function cleanHeadSlot() {
+var box = document.getElementById('page_begin_html');
+if (!box) return;
+var n = 0;
+for (var i = box.childNodes.length - 1; i >= 0; i--) {
+var k = box.childNodes[i];
+if (k.nodeType !== 3) continue;
+var t = (k.textContent || '').trim();
+if (!t) continue;
+if (!/[\w\u00c0-\uffff]/.test(t)) {
+box.removeChild(k);
+n++;
+}
+}
+if (n) window.__qbHeadJunk = (window.__qbHeadJunk || 0) + n;
+}
 function boot() {
 safe('store.gc', gcStore);
+safe('headslot', cleanHeadSlot);
+window.addEventListener('load', function () { safe('headslot', cleanHeadSlot); });
 safe('nav', hoistNav);
 safe('h1', ensurePageH1);
 safe('split', splitDayGroups);
