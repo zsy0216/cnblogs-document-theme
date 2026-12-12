@@ -1,4 +1,4 @@
-<!-- 流苏主题 v7.75 · 2026-12-11 页脚 HTML（压缩版）
+<!-- 流苏主题 v7.76 · 2026-12-12 页脚 HTML（压缩版）
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码（粘贴前先清空）
      说明：本文件由 _dev-tools/gen-footer-min.py 从 footer-script-v7.html 生成，
            功能完全一致，只删注释与缩进。要改逻辑请改源文件后重新生成，不要改这里。 -->
@@ -17,7 +17,7 @@ while (parts.length && /^博客园$/.test(parts[parts.length - 1])) parts.pop();
 return parts.length ? parts[parts.length - 1] : '';
 })();
 var REPO = 'https://github.com/zsy0216/cnblogs-document-theme';
-var QB_VER = 'v7.75';
+var QB_VER = 'v7.76';
 var NOW = new Date();
 function resolveHref(h) {
 return String(h == null ? '' : h).replace(/\{(ym|y|m)\}/g, function (_, k) {
@@ -2100,7 +2100,8 @@ return /\/category\/\d+\.html$/.test(location.pathname);
 }
 function catBarHold(flow) {
 var ph = flow.querySelector('.qb-catbar-ph');
-if (!catBarWanted(flow)) {
+var hasBar = !!flow.querySelector('.qb-catbar');
+if (hasBar || !catBarWanted(flow)) {
 if (ph && ph.parentNode) ph.parentNode.removeChild(ph);
 return null;
 }
@@ -2148,6 +2149,8 @@ flow.insertBefore(bar, flow.firstChild);
 }
 watchCatFade(bar);
 }
+var stale = flow.querySelector('.qb-catbar-ph');
+if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
 bar.textContent = '';
 var cur = m ? location.pathname : '';
 if (cfg.all) {

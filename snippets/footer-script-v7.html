@@ -1,8 +1,8 @@
-<!-- 流苏主题 v7.75 · 2026-12-11 页脚 HTML 重要脚本
+<!-- 流苏主题 v7.76 · 2026-12-12 页脚 HTML 重要脚本
      位置：博客园后台 -> 设置 -> 页脚 HTML 代码
      说明：1. 这里的 script 包含全部 DOM 操作逻辑（目录生成、滚动高亮、部件搬运）。2. 粘贴前务必备份原有内容。3. 博客园 HTML 校验器：确保没有未配对的尖括号，所有符号合法。 -->
 <script>
-/* 流苏主题 v7.75 · 2026-12-11 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
+/* 流苏主题 v7.76 · 2026-12-12 页脚：列表页文章目录 / 详情页文章目录 / 归档时间线 / 分页 / 回到顶部 / 滚动高亮 */
 (function () {
   'use strict';
 
@@ -55,7 +55,7 @@
        · QB_VER 跟着这份脚本一起编译、一起发布：它显示的就是「此刻真正在跑的这一版」。
          反过来，页脚的版本号与页首 ?v= 缓存键对不上时，正好一眼看出 CDN 各层没
          同步 —— 这本身就是版本核对最有用的那一条证据。 */
-  var QB_VER = 'v7.75';
+  var QB_VER = 'v7.76';
 
   /* 归档默认指向「当前年月」：/<app>/p/archive/ 根路径实测 404，必须带年月。
      配置里写死的年月下个月就失效，所以链接支持占位符 —— 见 resolveHref。 */
@@ -3052,10 +3052,17 @@
      名单是一次同源请求，慢网首访时条子会在闸门放行之后才插进 .forFlow 的头部，
      把正文整体往下推约 60px —— 读者看到的是「已经能读了，忽然抖一下」。
      先占住这一块，条子落地时替换它，页面上什么都不动。
-     8 秒自摘：站里一个分类都没有、或请求一直不回来时，不留一块莫名其妙的空白。 */
+     8 秒自摘：站里一个分类都没有、或请求一直不回来时，不留一块莫名其妙的空白。
+
+     v7.76：条子已经在位时**不许再占位**。initTaxonomy 在 boot 与
+     DOMContentLoaded 各跑一次，热启动（分类名单命中 7 天缓存）时第一次就把
+     条子画好了，第二次进来「占位不在、页面又要条子」→ 又插一个占位块到条子
+     前面，把整列往下推 61px，只能等 8 秒超时自摘。读者看到的就是「进首页顶部
+     空一块，过一会才消失」。位置本来就是条子自己占着的，这里没有要占的东西。 */
   function catBarHold(flow) {
     var ph = flow.querySelector('.qb-catbar-ph');
-    if (!catBarWanted(flow)) {
+    var hasBar = !!flow.querySelector('.qb-catbar');
+    if (hasBar || !catBarWanted(flow)) {
       if (ph && ph.parentNode) ph.parentNode.removeChild(ph);
       return null;
     }
@@ -3107,6 +3114,11 @@
       }
       watchCatFade(bar);
     }
+    /* 条子一在位，占位块立刻退场（v7.76）。上游 catBarHold 已经在条子在位时
+       不再建占位，这里再兜一次残留：占位块的唯一职责是「条子没来时顶住位置」，
+       它不是布局的一部分，多留一帧就是一块 61px 的空白。 */
+    var stale = flow.querySelector('.qb-catbar-ph');
+    if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
     bar.textContent = '';
     var cur = m ? location.pathname : '';
     if (cfg.all) {

@@ -56,9 +56,15 @@ const CATS = '<!doctype html><html><body><div class="category-list-item">'
   + '<a href="/zhangshuaiyin/category/2.html">前端 (7)</a>'
   + '</div></body></html>';
 
-function pageHtml() {
-  return '<!doctype html><html><head><meta charset="utf-8"><title>闪白</title>'
-    + '<style>' + FIELD + '</style></head><body>' + HEAD + BODY + '</body></html>';
+/* late = 页首字段放在**正文之后**。
+   线上页首是把 document-theme.js 用 createElement 动态插入的（园方还会把外部
+   script 改写成 defer），脚本必定在正文解析完才跑：boot 那一刻 .day 已经在 DOM 里。
+   夹具默认把页首排在正文前面，「脚本先跑、正文后到」是线上不存在的时序，
+   分类条占位的二次插入问题（[G]）只有 late 形态才复现得出来。 */
+function pageHtml(late) {
+  const base = '<!doctype html><html><head><meta charset="utf-8"><title>闪白</title>'
+    + '<style>' + FIELD + '</style></head><body>';
+  return late ? base + BODY + HEAD + '</body></html>' : base + HEAD + BODY + '</body></html>';
 }
 
 /* 页面内探针：qb-ready 时刻、#home 首次可见时刻、__qbCss 落定时刻。
@@ -115,7 +121,7 @@ async function open(browser, opts) {
     if (u.includes('images.cnblogs.com') || u.includes('blog-static')) {
       return route.fulfill({ status: 404, body: '' });
     }
-    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: pageHtml() });
+    return route.fulfill({ contentType: 'text/html; charset=utf-8', body: pageHtml(opts.lateHead) });
   });
 
   await p.goto('https://www.cnblogs.com/zhangshuaiyin/', { waitUntil: 'domcontentloaded' });
@@ -252,6 +258,90 @@ async function open(browser, opts) {
     ck('正文位置没被推走（' + early.top + ' → ' + late.top + 'px）',
       early.top != null && Math.abs(late.top - early.top) <= 2, { early: early.top, late: late.top });
     ck('条子高度与占位同档（' + late.h + 'px）', late.h >= 40 && late.h <= 52, late.h);
+    ck('无未捕获异常', errs.length === 0, errs);
+    await ctx.close();
+  }
+
+  /* v7.76：占位块只该在「条子还没来」时存在。initTaxonomy 在 boot 与
+     DOMContentLoaded 各跑一次，热启动（名单命中 7 天缓存）时第一次就把条子画好，
+     第二次若还按「占位不在就补一个」的逻辑补，就会在条子前面多插 47px 的空白，
+     把整列往下推 61px，直到 8 秒超时自摘 —— 读者看到「顶部空一块，过一会才消失」。
+     这一组要求：热启动全程任何一帧都不许出现「占位块与条子并存」。
+
+     夹具用**独立极简页 + defer 脚本**，不用前面那套页首自举：线上 document-theme.js 是
+     createElement 动态插进来的，落在「正文已解析完、DCL 还没发」这一段；页首自举版里
+     脚本位置会随实现漂移，测出来的时序不可信。defer 正好就在这个点上。 */
+  console.log('\n[G] 热启动：条子已在位时不许再插占位块');
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'light' });
+    const p = await ctx.newPage();
+    const errs = [];
+    p.on('pageerror', (e) => errs.push(e.message));
+    const GHOST_PAGE = '<!doctype html><html><head><meta charset="utf-8"><title>占位</title>'
+      + '<style>' + FIELD + '</style><style>' + MINCSS + '</style>'
+      + '<script defer src="/qb-test-bundle.js"></script></head><body>'
+      + '<div id="top_nav"></div>'
+      + '<div id="home"><div id="main"><div id="mainContent"><div class="forFlow">'
+      + '<div class="day"><div class="dayTitle">2026-12-06</div>'
+      + '<div class="postTitle"><a class="postTitle2 vertical-middle">首帧测试文章</a></div>'
+      + '<div class="postCon"><div class="c_b_p_desc">摘要正文。</div></div></div>'
+      + '</div></div>'
+      + '<div id="sideBar"><div id="sideBarMain"><div id="leftcontentcontainer">'
+      + '<div id="blog-sidecolumn"><div class="cat-item">分类</div></div>'
+      + '</div></div></div></div></div>'
+      + '<div id="footer"><a href="https://www.cnblogs.com/">博客园</a></div>'
+      + '</body></html>';
+    await p.route('**/*', async (route) => {
+      const u = route.request().url();
+      if (/qb-test-bundle\.js/.test(u)) return route.fulfill({ contentType: 'application/javascript', body: BUNDLE });
+      if (/\/categories$/.test(u)) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: CATS });
+      if (u.includes('images.cnblogs.com') || u.includes('blog-static')) return route.fulfill({ status: 404, body: '' });
+      return route.fulfill({ contentType: 'text/html; charset=utf-8', body: GHOST_PAGE });
+    });
+
+    /* 第一次进站：冷启动，名单靠请求拿，顺手写进 localStorage */
+    await p.goto('https://www.cnblogs.com/zhangshuaiyin/', { waitUntil: 'load' });
+    await p.waitForTimeout(1500);
+    const primed = await p.evaluate(() => Object.keys(localStorage).some((k) => /qb-cats/.test(k)));
+    ck('第一次进站已把分类名单写进缓存', primed, primed);
+
+    /* 第二次进站：boot 那一刻名单就在手上，条子第一帧即就位 */
+    await p.reload({ waitUntil: 'commit' });
+    const t0 = Date.now();
+    let ghost = 0, firstGhost = null;
+    for (let i = 0; i < 70; i++) {
+      const s = await p.evaluate(() => ({
+        ph: !!document.querySelector('.qb-catbar-ph'),
+        bar: !!document.querySelector('.qb-catbar'),
+      }));
+      if (s.ph && s.bar) {
+        ghost++;
+        if (firstGhost == null) firstGhost = Date.now() - t0;
+      }
+      await sleep(50);
+    }
+    ck('热启动全程无「占位块 + 条子」并存' + (ghost ? '（首次 ' + firstGhost + 'ms）' : ''), ghost === 0, { ghost, firstGhost });
+    const fin = await p.evaluate(() => {
+      const flow = document.querySelector('#mainContent .forFlow');
+      const bar = document.querySelector('.qb-catbar');
+      const day = document.querySelector('.day');
+      const first = flow && flow.firstElementChild;
+      return {
+        ph: !!document.querySelector('.qb-catbar-ph'),
+        bar: !!bar,
+        first: first ? first.className || first.tagName : null,
+        firstIsBar: !!(first && first.classList.contains('qb-catbar')),
+        top: bar ? Math.round(bar.getBoundingClientRect().top) : null,
+        dayTop: day ? Math.round(day.getBoundingClientRect().top) : null,
+      };
+    });
+    ck('条子在位', fin.bar, fin.bar);
+    ck('占位块不残留', !fin.ph, fin.ph);
+    /* 这条才是问题的本质：条子前面不许再压着别的块（占位块就压在它前面） */
+    ck('条子是 .forFlow 的第一个元素（前面没有多出来的块，实测 ' + fin.first + '）', fin.firstIsBar, fin.first);
+    ck('条子与第 1 张卡片间距为条子自身高度 + 下边距（' + fin.top + ' → ' + fin.dayTop + 'px）',
+      fin.top != null && fin.dayTop != null && fin.dayTop - fin.top > 40 && fin.dayTop - fin.top < 80,
+      { bar: fin.top, day: fin.dayTop });
     ck('无未捕获异常', errs.length === 0, errs);
     await ctx.close();
   }
